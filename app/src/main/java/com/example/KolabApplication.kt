@@ -5,6 +5,7 @@ import coil.ImageLoader
 import coil.ImageLoaderFactory
 import com.example.data.AppGraph
 import com.example.data.KolabRepository
+import com.example.data.local.OfflineRepository
 import com.kolab.data.TokenManager
 import com.kolab.data.api.ApiClient
 import com.kolab.data.chat.ChatSocketManager
@@ -26,6 +27,7 @@ class KolabApplication : Application(), ImageLoaderFactory {
         AppGraph.tokenManager = tokenManager
         AppGraph.socketManager = socketManager
         AppGraph.repository = KolabRepository(this, ApiClient.getApi(), tokenManager, socketManager)
+        AppGraph.offlineRepository = OfflineRepository.getInstance(this)
     }
 
     /**

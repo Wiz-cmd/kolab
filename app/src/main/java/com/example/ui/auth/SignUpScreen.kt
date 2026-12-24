@@ -25,12 +25,13 @@ import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.Email
-import androidx.compose.material.icons.filled.Lock
-import androidx.compose.material.icons.filled.Person
-import androidx.compose.material.icons.filled.Visibility
-import androidx.compose.material.icons.filled.VisibilityOff
+import androidx.compose.material.icons.default.Email
+import androidx.compose.material.icons.default.Lock
+import androidx.compose.material.icons.default.Person
+import androidx.compose.material.icons.default.Visibility
+import androidx.compose.material.icons.default.VisibilityOff
 import androidx.compose.material3.Button
+import androidx.compose.material3.Checkbox
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
@@ -65,19 +66,43 @@ import com.example.ui.theme.PureWhite
 import com.example.ui.theme.SurfaceContainerHigh
 import com.example.ui.theme.TextMuted
 import com.example.ui.theme.TextSecondary
+import androidx.compose.ui.platform.LocalContext
+import android.content.Intent
+import android.net.Uri
 
 @Composable
 fun SignUpScreen(viewModel: KolabViewModel) {
     var fullName by remember { mutableStateOf("") }
     var email by remember { mutableStateOf("") }
     var password by remember { mutableStateOf("") }
+    var dateOfBirth by remember { mutableStateOf("") }
+    var acceptTerms by remember { mutableStateOf(false) }
+    var acceptPrivacy by remember { mutableStateOf(false) }
     var passwordVisible by remember { mutableStateOf(false) }
     var visible by remember { mutableStateOf(false) }
     val isLoggingIn by viewModel.isLoggingIn.collectAsState()
     val socialProviders by viewModel.availableSocialProviders.collectAsState()
 
+    val termsAccepted = acceptTerms && acceptPrivacy
+
+    val context = LocalContext.current
+    val termsUrl by viewModel.termsUrl.collectAsState()
+    val privacyUrl by viewModel.privacyUrl.collectAsState()
+
     LaunchedEffect(Unit) {
         visible = true
+    }
+
+    LaunchedEffect(termsUrl) {
+        if (termsUrl != null) {
+            context.startActivity(Intent(Intent.ACTION_VIEW).apply { data = Uri.parse(termsUrl) })
+        }
+    }
+
+    LaunchedEffect(privacyUrl) {
+        if (privacyUrl != null) {
+            context.startActivity(Intent(Intent.ACTION_VIEW).apply { data = Uri.parse(privacyUrl) })
+        }
     }
 
     Box(
@@ -174,6 +199,52 @@ fun SignUpScreen(viewModel: KolabViewModel) {
 
                         Spacer(modifier = Modifier.height(16.dp))
 
+                        // Date of Birth (18+ required)
+                        Text(
+                            text = "Date of Birth",
+                            fontSize = 13.sp,
+                            fontWeight = FontWeight.SemiBold,
+                            color = PureWhite
+                        )
+                        Text(
+                            text = "You must be 18+ to transact on Kolab",
+                            fontSize = 11.sp,
+                            color = TextMuted
+                        )
+                        Spacer(modifier = Modifier.height(8.dp))
+                        OutlinedTextField(
+                            value = dateOfBirth,
+                            onValueChange = { dateOfBirth = it },
+                            placeholder = { Text("YYYY-MM-DD", color = TextMuted) },
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .testTag("signup_dob_input"),
+                            shape = RoundedCornerShape(14.dp),
+                            leadingIcon = {
+                                Icon(
+                                    imageVector = Icons.Default.Event,
+                                    contentDescription = "DOB Icon",
+                                    tint = TextSecondary,
+                                    modifier = Modifier.size(20.dp)
+                                )
+                            },
+                            colors = OutlinedTextFieldDefaults.colors(
+                                focusedContainerColor = SurfaceContainerHigh,
+                                unfocusedContainerColor = SurfaceContainerHigh,
+                                focusedBorderColor = PureWhite,
+                                unfocusedBorderColor = DividerBorder,
+                                focusedTextColor = PureWhite,
+                                unfocusedTextColor = PureWhite
+                            ),
+                            singleLine = true,
+                            keyboardOptions = KeyboardOptions(
+                                keyboardType = KeyboardType.Date,
+                                imeAction = ImeAction.Next
+                            )
+                        )
+
+                        Spacer(modifier = Modifier.height(16.dp))
+
                         // Email Address
                         Text(
                             text = "Email Address",
@@ -261,19 +332,90 @@ fun SignUpScreen(viewModel: KolabViewModel) {
                             singleLine = true,
                             keyboardOptions = KeyboardOptions(
                                 keyboardType = KeyboardType.Password,
-                                imeAction = ImeAction.Done
-                            ),
-                            keyboardActions = KeyboardActions(
-                                onDone = { viewModel.signUp(fullName, email, password) }
+                                imeAction = ImeAction.Next
                             )
                         )
+
+                        Spacer(modifier = Modifier.height(20.dp))
+
+                        // Terms acceptance
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            Checkbox(
+                                checked = acceptTerms,
+                                onCheckedChange = { acceptTerms = it == true },
+                                colors = androidx.compose.material3.CheckboxDefaults.colors(
+                                    checkedColor = PureWhite,
+                                    uncheckedColor = Color.Transparent
+                                )
+                            )
+                            Column {
+                                Text(
+                                    text = "I accept the ",
+                                    fontSize = 12.sp,
+                                    color = TextSecondary
+                                )
+                                Text(
+                                    text = "Terms of Service",
+                                    fontSize = 12.sp,
+                                    fontWeight = FontWeight.Bold,
+                                    color = PureWhite,
+                                    modifier = Modifier.clickable {
+                                        viewModel.openTermsOfService()
+                                    }
+                                )
+                            }
+                        }
+
+                        Spacer(modifier = Modifier.height(8.dp))
+
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            Checkbox(
+                                checked = acceptPrivacy,
+                                onCheckedChange = { acceptPrivacy = it == true },
+                                colors = androidx.compose.material3.CheckboxDefaults.colors(
+                                    checkedColor = PureWhite,
+                                    uncheckedColor = Color.Transparent
+                                )
+                            )
+                            Column {
+                                Text(
+                                    text = "I accept the ",
+                                    fontSize = 12.sp,
+                                    color = TextSecondary
+                                )
+                                Text(
+                                    text = "Privacy Policy",
+                                    fontSize = 12.sp,
+                                    fontWeight = FontWeight.Bold,
+                                    color = PureWhite,
+                                    modifier = Modifier.clickable {
+                                        viewModel.openPrivacyPolicy()
+                                    }
+                                )
+                            }
+                        }
 
                         Spacer(modifier = Modifier.height(24.dp))
 
                         // Create Account Button
                         KolabPrimaryButton(
                             text = "Create Account",
-                            onClick = { viewModel.signUp(fullName, email, password) },
+                            onClick = {
+                                viewModel.signUp(
+                                    fullName = fullName,
+                                    email = email,
+                                    password = password,
+                                    dateOfBirth = dateOfBirth,
+                                    acceptTerms = termsAccepted,
+                                )
+                            },
+                            enabled = termsAccepted,
                             loading = isLoggingIn,
                             modifier = Modifier
                                 .fillMaxWidth()

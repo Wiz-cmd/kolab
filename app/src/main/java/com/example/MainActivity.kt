@@ -80,6 +80,8 @@ import com.example.ui.components.CreateCollabSheet
 import com.example.ui.components.KolabBottomBar
 import com.example.ui.components.kolabClickable
 import com.example.ui.discover.DiscoverScreen
+import com.example.ui.editing.VideoEditorScreen
+import com.example.ui.editing.VideoEditorViewModel
 import com.example.ui.home.HomeScreen
 import com.example.ui.places.PlacesScreen
 import com.example.ui.profile.ProfileScreen
@@ -228,6 +230,14 @@ fun KolabApp(
     }
     val currentTab by viewModel.currentTab.collectAsState()
     val showCreateSheet by viewModel.showCreateCollabSheet.collectAsState()
+
+    // Video editor state
+    var showVideoEditor by remember { mutableStateOf(false) }
+    var editingUri by remember { mutableStateOf<Uri?>(null) }
+    var editingIsVideo by remember { mutableStateOf(true) }
+    var editingDurationMs by remember { mutableStateOf(60000L) }
+    var exportedUri by remember { mutableStateOf<Uri?>(null) }
+    val videoEditorViewModel: VideoEditorViewModel = viewModel()
     val notification by viewModel.notification.collectAsState()
     val showFrameCamera by viewModel.showFrameCamera.collectAsState()
     val draftMedia by viewModel.draftMedia.collectAsState()
@@ -390,6 +400,25 @@ fun KolabApp(
                 onDismiss = { viewModel.closeComments() },
                 onSubmit = { viewModel.submitComment(it) },
                 onDelete = { viewModel.removeComment(it) }
+            )
+        }
+
+        // Video Editor (full-screen overlay)
+        if (showVideoEditor) {
+            VideoEditorScreen(
+                viewModel = videoEditorViewModel,
+                initialUri = editingUri,
+                initialIsVideo = editingIsVideo,
+                initialDurationMs = editingDurationMs,
+                onExportCompleted = { exportedUri ->
+                    exportedUri = exportedUri
+                    showVideoEditor = false
+                    viewModel.selectTab(NavigationTab.HOME)
+                },
+                onCancel = {
+                    showVideoEditor = false
+                    editingUri = null
+                }
             )
         }
 
@@ -577,6 +606,21 @@ private fun MainAppScaffold(
                     NavigationTab.DISCOVER -> DiscoverScreen(viewModel = viewModel)
                     NavigationTab.PLACES -> PlacesScreen(viewModel = viewModel)
                     NavigationTab.CREATE -> HomeScreen(viewModel = viewModel)
+                    NavigationTab.EDIT -> VideoEditorScreen(
+                        viewModel = videoEditorViewModel,
+                        initialUri = editingUri,
+                        initialIsVideo = editingIsVideo,
+                        initialDurationMs = editingDurationMs,
+                        onExportCompleted = { exportedUri ->
+                            exportedUri = exportedUri
+                            viewModel.selectTab(NavigationTab.HOME)
+                            showVideoEditor = false
+                        },
+                        onCancel = {
+                            showVideoEditor = false
+                            editingUri = null
+                        }
+                    )
                     NavigationTab.PROFILE -> ProfileScreen(viewModel = viewModel, onOpenChat = onOpenChat)
                 }
             }

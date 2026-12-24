@@ -99,7 +99,7 @@ android {
   buildTypes {
     release {
       isCrunchPngs = false
-      isMinifyEnabled = false
+      isMinifyEnabled = true
       proguardFiles(getDefaultProguardFile("proguard-android-optimize.txt"), "proguard-rules.pro")
       signingConfig = signingConfigs.findByName("release")
     }
@@ -155,8 +155,8 @@ dependencies {
   implementation(libs.androidx.lifecycle.runtime.ktx)
   implementation(libs.androidx.lifecycle.viewmodel.compose)
   // implementation(libs.androidx.navigation.compose)
-  // implementation(libs.androidx.room.ktx)
-  // implementation(libs.androidx.room.runtime)
+  implementation(libs.androidx.room.runtime)
+  implementation(libs.androidx.room.ktx)
   implementation(libs.coil.compose)
   // implementation(libs.converter.moshi)
   implementation(libs.converter.gson)
@@ -171,6 +171,7 @@ dependencies {
   implementation(libs.firebase.messaging)
   // Crash/error reporting. No-op until SENTRY_DSN is set in .env.
   implementation(libs.sentry.android)
+  implementation(libs.ffmpeg.kit.android.full)
   // Uncomment to use Firestore:
   // implementation(libs.firebase.firestore)
 
@@ -204,6 +205,6 @@ dependencies {
   androidTestImplementation(libs.androidx.runner)
   debugImplementation(libs.androidx.compose.ui.test.manifest)
   debugImplementation(libs.androidx.compose.ui.tooling)
-  // "ksp"(libs.androidx.room.compiler)
+  ksp(libs.androidx.room.compiler)
   // "ksp"(libs.moshi.kotlin.codegen)
 }

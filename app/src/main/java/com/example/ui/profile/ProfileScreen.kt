@@ -77,6 +77,7 @@ import com.example.ui.components.kolabClickable
 import com.example.ui.theme.Accent
 import com.example.ui.theme.AccentBorder
 import com.example.ui.theme.AccentSoft
+import com.example.ui.bookmarks.BookmarksScreen
 import com.example.ui.theme.AccentText
 import com.example.ui.theme.CardBackground
 import com.example.ui.theme.DividerBorder
@@ -107,6 +108,7 @@ fun ProfileScreen(
     val isGuest by viewModel.isGuestMode.collectAsState()
     val currentUser by viewModel.currentUser.collectAsState()
     val profileViewers by viewModel.profileViewers.collectAsState()
+    val bookmarks by viewModel.bookmarks.collectAsState(emptyList())
     var showSecurity by remember { mutableStateOf(false) }
 
     val profileStrength = remember(currentUser) {
@@ -249,6 +251,39 @@ fun ProfileScreen(
                                     color = publicTextColor
                                 )
                             }
+
+                            val isBookmarks = profileSubTab == ProfileSubTab.BOOKMARKS
+                            val bookmarksBg = if (isBookmarks) {
+                                androidx.compose.ui.graphics.Brush.linearGradient(
+                                    colors = listOf(PureWhite, Color(0xFFE8E8E8))
+                                )
+                            } else {
+                                androidx.compose.ui.graphics.Brush.linearGradient(
+                                    colors = listOf(Color.Transparent, Color.Transparent)
+                                )
+                            }
+
+                            val bookmarksTextColor by androidx.compose.animation.animateColorAsState(
+                                targetValue = if (isBookmarks) PureBlack else TextSecondary,
+                                animationSpec = androidx.compose.animation.core.tween(250),
+                                label = "bookmarksTextColor"
+                            )
+
+                            Box(
+                                modifier = Modifier
+                                    .clip(RoundedCornerShape(18.dp))
+                                    .background(bookmarksBg)
+                                    .clickable { viewModel.setProfileSubTab(ProfileSubTab.BOOKMARKS) }
+                                    .padding(horizontal = 14.dp, vertical = 7.dp)
+                                    .testTag("subtab_bookmarks")
+                            ) {
+                                Text(
+                                    text = "Bookmarks",
+                                    fontSize = 12.sp,
+                                    fontWeight = FontWeight.Bold,
+                                    color = bookmarksTextColor
+                                )
+                            }
                         }
                     }
 
@@ -301,6 +336,8 @@ fun ProfileScreen(
                         onDeleteAccount = { viewModel.deleteAccount() },
                         onOpenChat = onOpenChat
                     )
+                } else if (subTab == ProfileSubTab.BOOKMARKS) {
+                    BookmarksScreen(viewModel = viewModel)
                 } else {
                     PublicProfileView(
                         userName = userName,

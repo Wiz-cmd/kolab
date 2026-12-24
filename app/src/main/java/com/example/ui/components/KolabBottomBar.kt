@@ -123,7 +123,18 @@ fun KolabBottomBar(
                     onClick = { onTabSelected(NavigationTab.CREATE) }
                 )
 
-                // 4. Places
+                // 4. Edit
+                BottomNavItem(
+                    tab = NavigationTab.EDIT,
+                    label = "Edit",
+                    selectedIcon = Icons.Filled.Edit,
+                    unselectedIcon = Icons.Outlined.Edit,
+                    isSelected = currentTab == NavigationTab.EDIT,
+                    onClick = { onTabSelected(NavigationTab.EDIT) },
+                    testTag = "nav_tab_edit"
+                )
+
+                // 5. Places
                 BottomNavItem(
                     tab = NavigationTab.PLACES,
                     label = "Places",

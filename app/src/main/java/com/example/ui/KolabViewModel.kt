@@ -3,6 +3,7 @@ package com.example.ui
 import android.net.Uri
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
+import androidx.compose.material3.SnackbarHostState
 import com.example.data.ActiveDeal
 import com.example.data.AppGraph
 import com.example.data.CollabRequest
@@ -11,6 +12,7 @@ import com.example.data.FeedComment
 import com.example.data.FeedMode
 import com.example.data.FeedPost
 import com.example.data.LoginResult
+import com.example.data.local.CachedBookmark
 import com.kolab.data.UiUser
 import com.example.data.Hotspot
 import com.example.data.KolabRepository
@@ -53,13 +55,14 @@ enum class NavigationTab {
     HOME,
     DISCOVER,
     PLACES,
-    CREATE,
+    EDIT,
     PROFILE
 }
 
 enum class ProfileSubTab {
     MY_STUDIO,
-    PUBLIC_PROFILE
+    PUBLIC_PROFILE,
+    BOOKMARKS
 }
 
 data class UiNotification(
@@ -87,6 +90,9 @@ class KolabViewModel(
     private val _currentUserEmail = MutableStateFlow(repository.getUserEmail())
     val currentUserEmail: StateFlow<String> = _currentUserEmail.asStateFlow()
 
+    val currentUserId: String
+        get() = repository.getCurrentUserId()
+
     private val _currentUser = MutableStateFlow<UiUser?>(null)
     val currentUser: StateFlow<UiUser?> = _currentUser.asStateFlow()
 
@@ -102,6 +108,14 @@ class KolabViewModel(
     /** Canonical social providers configured on the backend (google/twitter/instagram). */
     private val _availableSocialProviders = MutableStateFlow<Set<String>>(emptySet())
     val availableSocialProviders: StateFlow<Set<String>> = _availableSocialProviders.asStateFlow()
+
+    /** URL to open for Terms of Service (set by openTermsOfService()). */
+    private val _termsUrl = MutableStateFlow<String?>(null)
+    val termsUrl: StateFlow<String?> = _termsUrl.asStateFlow()
+
+    /** URL to open for Privacy Policy (set by openPrivacyPolicy()). */
+    private val _privacyUrl = MutableStateFlow<String?>(null)
+    val privacyUrl: StateFlow<String?> = _privacyUrl.asStateFlow()
 
     /** True while browsing the public API without an account. */
     private val _isGuestMode = MutableStateFlow(repository.isGuestMode() && !repository.isLoggedIn())
@@ -158,6 +172,12 @@ class KolabViewModel(
 
     private val _notification = MutableStateFlow<UiNotification?>(null)
     val notification: StateFlow<UiNotification?> = _notification.asStateFlow()
+
+    val snackbarHostState = SnackbarHostState()
+
+    // ── Bookmarks ─────────────────────────────────────────────────────
+    private val _bookmarks = MutableStateFlow<List<CachedBookmark>>(emptyList())
+    val bookmarks: StateFlow<List<CachedBookmark>> = _bookmarks.asStateFlow()
 
     // ── Frames (photo/video posts) ────────────────────────────────────
     private val _showFrameCamera = MutableStateFlow(false)
@@ -306,6 +326,16 @@ class KolabViewModel(
         showNotification("Browsing as guest. Sign in when you're ready to book or collaborate.")
     }
 
+    /** Opens the Terms of Service URL (to be wired to a browser intent in the Activity). */
+    fun openTermsOfService() {
+        _termsUrl.value = "https://kolab.co.za/terms"
+    }
+
+    /** Opens the Privacy Policy URL (to be wired to a browser intent in the Activity). */
+    fun openPrivacyPolicy() {
+        _privacyUrl.value = "https://kolab.co.za/privacy"
+    }
+
     private fun requireAccount(action: String): Boolean {
         if (!repository.isLoggedIn()) {
             showNotification("Sign in to $action")
@@ -400,19 +430,35 @@ class KolabViewModel(
         _authStep.value = AuthStep.LOGIN
     }
 
-    fun signUp(name: String, email: String, pass: String) {
+    fun signUp(
+        fullName: String,
+        email: String,
+        password: String,
+        dateOfBirth: String? = null,
+        acceptTerms: Boolean = false
+    ) {
         if (_isLoggingIn.value) return
-        if (email.isBlank() || pass.isBlank()) {
+        if (email.isBlank() || password.isBlank()) {
             showNotification("Please fill in all the details")
+            return
+        }
+        if (!acceptTerms) {
+            showNotification("You must accept the Terms of Service and Privacy Policy")
             return
         }
         _isLoggingIn.value = true
         viewModelScope.launch {
             try {
-                repository.register(name.ifBlank { "Kolab Creator" }, email, pass)
+                repository.register(
+                    name = fullName.ifBlank { "Kolab Creator" },
+                    email = email,
+                    password = password,
+                    dateOfBirth = dateOfBirth,
+                    acceptTerms = acceptTerms
+                )
                     .onSuccess { user ->
                         _isGuestMode.value = false
-                        _currentUserName.value = user.name.ifBlank { name.ifBlank { "Kolab Creator" } }
+                        _currentUserName.value = user.name.ifBlank { fullName.ifBlank { "Kolab Creator" } }
                         _currentUserEmail.value = user.email
                     _currentUser.value = user
                         _authStep.value = AuthStep.ACCOUNT_CREATED_SUCCESS
@@ -981,6 +1027,36 @@ class KolabViewModel(
                 else -> "Following system theme"
             }
         )
+    }
+
+    // ── Bookmark actions ──────────────────────────────────────────────
+
+    fun loadBookmarks(userId: String) {
+        viewModelScope.launch {
+            val cached = repository.getUserBookmarks(userId)
+            _bookmarks.value = cached
+        }
+    }
+
+    fun toggleBookmark(userId: String, postId: String, currentlyBookmarked: Boolean) {
+        if (!requireAccount("bookmark posts")) return
+        viewModelScope.launch {
+            val result = if (currentlyBookmarked) {
+                repository.removeBookmark(userId, postId)
+            } else {
+                repository.addBookmark(userId, postId)
+            }
+            result
+                .onSuccess {
+                    loadBookmarks(userId)
+                    showNotification(
+                        if (currentlyBookmarked) "Bookmark removed" else "Post bookmarked"
+                    )
+                }
+                .onFailure {
+                    showNotification(it.message ?: "Could not update bookmark")
+                }
+        }
     }
 
     fun showNotification(msg: String) {

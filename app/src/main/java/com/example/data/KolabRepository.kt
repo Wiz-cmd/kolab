@@ -37,6 +37,7 @@ import com.kolab.data.api.dto.UpdateProfileRequest
 import com.kolab.data.api.dto.UserResponse
 import com.kolab.data.api.dto.WithdrawalRequest
 import com.kolab.data.api.safeCall
+import com.example.data.local.CachedBookmark
 import com.kolab.data.chat.ChatSocketManager
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -228,8 +229,26 @@ class KolabRepository(
         }
     }
 
-    suspend fun register(name: String, email: String, password: String): Result<UiUser> = withContext(Dispatchers.IO) {
-        when (val r = safeCall { api.register(RegisterRequest(email.trim(), password, name)) }) {
+    suspend fun register(
+        name: String,
+        email: String,
+        password: String,
+        dateOfBirth: String? = null,
+        acceptTerms: Boolean = false
+    ): Result<UiUser> = withContext(Dispatchers.IO) {
+        when (
+            val r = safeCall {
+                api.register(
+                    RegisterRequest(
+                        email = email.trim(),
+                        password = password,
+                        name = name,
+                        dateOfBirth = dateOfBirth,
+                        acceptTerms = acceptTerms
+                    )
+                )
+            }
+        ) {
             is ApiResult.Success -> {
                 tokenManager.saveTokens(r.data.accessToken, r.data.refreshToken)
                 getMe()
@@ -1115,6 +1134,40 @@ class KolabRepository(
         } catch (e: Exception) {
             iso
         }
+    }
+
+    // ── Bookmarks ─────────────────────────────────────────────────────
+
+    suspend fun addBookmark(userId: String, postId: String): Result<Unit> = withContext(Dispatchers.IO) {
+        if (!tokenManager.isLoggedIn()) {
+            return@withContext Result.failure(Exception("Sign in to bookmark posts."))
+        }
+        when (val r = safeCall { api.bookmarkPost(postId) }) {
+            is ApiResult.Success -> {
+                offlineRepository.bookmarkPost(userId, postId)
+                Result.success(Unit)
+            }
+            is ApiResult.Error -> Result.failure(Exception(r.message))
+            is ApiResult.Exception -> Result.failure(r.throwable)
+        }
+    }
+
+    suspend fun removeBookmark(userId: String, postId: String): Result<Unit> = withContext(Dispatchers.IO) {
+        if (!tokenManager.isLoggedIn()) {
+            return@withContext Result.failure(Exception("Sign in to manage bookmarks."))
+        }
+        when (val r = safeCall { api.unbookmarkPost(postId) }) {
+            is ApiResult.Success -> {
+                offlineRepository.unbookmarkPost(userId, postId)
+                Result.success(Unit)
+            }
+            is ApiResult.Error -> Result.failure(Exception(r.message))
+            is ApiResult.Exception -> Result.failure(r.throwable)
+        }
+    }
+
+    suspend fun getUserBookmarks(userId: String): List<CachedBookmark> = withContext(Dispatchers.IO) {
+        offlineRepository.getUserBookmarks(userId)
     }
 
     companion object {

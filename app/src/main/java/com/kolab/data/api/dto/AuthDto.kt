@@ -6,8 +6,10 @@ data class RegisterRequest(
     val email: String,
     val password: String,
     val name: String,
+    val dateOfBirth: String? = null,
     val role: String? = null,
-    val location: String? = null
+    val location: String? = null,
+    val acceptTerms: Boolean = false
 )
 
 data class LoginRequest(

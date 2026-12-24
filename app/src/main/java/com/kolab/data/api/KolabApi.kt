@@ -158,6 +158,12 @@ interface KolabApi {
     @DELETE("posts/{id}")
     suspend fun deletePost(@Path("id") id: String): Response<Unit>
 
+    @POST("posts/{id}/bookmark")
+    suspend fun bookmarkPost(@Path("id") id: String): Response<Unit>
+
+    @DELETE("posts/{id}/bookmark")
+    suspend fun unbookmarkPost(@Path("id") id: String): Response<Unit>
+
     @GET("posts/{id}/comments")
     suspend fun getComments(
         @Path("id") id: String,

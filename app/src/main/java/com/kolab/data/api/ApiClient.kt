@@ -5,11 +5,30 @@ import com.google.gson.GsonBuilder
 import com.kolab.data.TokenManager
 import com.kolab.data.api.interceptor.AuthInterceptor
 import com.kolab.data.api.interceptor.TokenAuthenticator
+import okhttp3.CertificatePinner
 import okhttp3.OkHttpClient
 import okhttp3.logging.HttpLoggingInterceptor
 import retrofit2.Retrofit
 import retrofit2.converter.gson.GsonConverterFactory
+import java.security.MessageDigest
+import java.security.cert.CertificateFactory
+import java.security.cert.X509Certificate
 import java.util.concurrent.TimeUnit
+
+/**
+ * SHA-256 hash of the production backend's SSL public key (SPKI).
+ * Obtain with:
+ *   echo | openssl s_client -connect api.kolab.co.za:443 2>/dev/null |
+ *     openssl x509 -pubkey -noout | openssl pkey -pubin -outform der |
+ *     openssl dgst -sha256 -binary | base64
+ *
+ * Rotate when the SSL certificate is renewed. Include a backup pin for the
+ * next certificate to avoid app breakage during rotation.
+ */
+private val SSL_PINS = mapOf(
+    "api.kolab.co.za" to "sha256/PLACEHOLDER_BASE64_HASH_OF_PRODUCTION_CERT=",
+    "kolab-api-7r6i.onrender.com" to "sha256/PLACEHOLDER_BASE64_HASH_OF_RENDER_CERT="
+)
 
 object ApiClient {
 
@@ -54,10 +73,24 @@ object ApiClient {
             }
         }
 
+        // Build certificate pinner for production host(s). Skip pinning in
+        // debug builds where the backend may be a local dev server with a
+        // self-signed certificate.
+        val certificatePinner = if (com.example.BuildConfig.DEBUG) {
+            CertificatePinner.Builder().build()
+        } else {
+            CertificatePinner.Builder().apply {
+                SSL_PINS.forEach { (host, pin) ->
+                    add(host, pin)
+                }
+            }.build()
+        }
+
         val okHttpClient = OkHttpClient.Builder()
             .addInterceptor(authInterceptor)
             .addInterceptor(loggingInterceptor)
             .authenticator(authenticator)
+            .certificatePinner(certificatePinner)
             .retryOnConnectionFailure(true)
             .connectTimeout(8, TimeUnit.SECONDS)
             .readTimeout(30, TimeUnit.SECONDS)
