@@ -171,7 +171,8 @@ dependencies {
   implementation(libs.firebase.messaging)
   // Crash/error reporting. No-op until SENTRY_DSN is set in .env.
   implementation(libs.sentry.android)
-  implementation(libs.ffmpeg.kit.android.full)
+  implementation(libs.androidx.media3.transformer)
+  implementation(libs.androidx.media3.effect)
   // Uncomment to use Firestore:
   // implementation(libs.firebase.firestore)
 

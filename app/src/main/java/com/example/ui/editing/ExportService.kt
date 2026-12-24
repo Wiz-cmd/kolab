@@ -1,57 +1,59 @@
 package com.example.ui.editing
 
 import android.content.Context
+import android.graphics.Typeface
+import android.media.MediaMetadataRetriever
 import android.net.Uri
 import android.os.Handler
 import android.os.Looper
-import com.arthenica.ffmpegkit.FFmpegKit
-import com.arthenica.ffmpegkit.FFmpegKitConfig
-import com.arthenica.ffmpegkit.FFmpegSessionCallback
-import com.arthenica.ffmpegkit.ReturnCode
+import android.text.SpannableString
+import android.text.style.AbsoluteSizeSpan
+import android.text.style.ForegroundColorSpan
+import android.text.style.StyleSpan
+import androidx.media3.common.Effect
+import androidx.media3.common.MediaItem
+import androidx.media3.common.MimeTypes
+import androidx.media3.common.audio.AudioProcessor
+import androidx.media3.common.audio.BaseAudioProcessor
+import androidx.media3.effect.Brightness
+import androidx.media3.effect.Contrast
+import androidx.media3.effect.HslAdjustment
+import androidx.media3.effect.OverlayEffect
+import androidx.media3.effect.OverlaySettings
+import androidx.media3.effect.RgbAdjustment
+import androidx.media3.effect.ScaleAndRotateTransformation
+import androidx.media3.effect.SpeedChangeEffect
+import androidx.media3.effect.TextOverlay
+import androidx.media3.effect.TextureOverlay
+import androidx.media3.transformer.Composition
+import androidx.media3.transformer.EditedMediaItem
+import androidx.media3.transformer.EditedMediaItemSequence
+import androidx.media3.transformer.Effects
+import androidx.media3.transformer.ExportException
+import androidx.media3.transformer.ProgressHolder
+import androidx.media3.transformer.Transformer
+import androidx.media3.transformer.TransformationRequest
 import com.example.ui.editing.models.AudioTrack
-import com.example.ui.editing.models.TextOverlay
+import com.example.ui.editing.models.TextOverlay as EditorTextOverlay
 import com.example.ui.editing.models.VideoFilter
-import kotlinx.coroutines.CoroutineScope
-import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.Job
-import kotlinx.coroutines.launch
-import kotlinx.coroutines.withContext
+import com.google.common.collect.ImmutableList
 import java.io.File
-import java.text.SimpleDateFormat
-import java.util.Locale
+import java.nio.ByteBuffer
+import java.nio.ByteOrder
+import kotlin.math.max
 
 /**
- * ExportService wraps FFmpeg-kit to burn filters, trim video, mix audio, and
- * add text overlays into a final MP4.
+ * Exports edited videos using AndroidX Media3 Transformer (GPU-accelerated
+ * OpenGL effects + hardware codecs). Supports trimming, colour filters, aspect
+ * ratio crop, speed, timed text overlays, and background-music mixing.
  *
- * Usage:
- *   val service = ExportService(context)
- *   service.export(inputUri, outputUri, filter, trimStartMs, trimEndMs,
- *                  audioTrack, audioVolume, textOverlays) { success, outputUri ->
- *                       // handle result
- *                   }
+ * Transformer must be used on the main thread; callbacks are posted to main.
  */
 class ExportService(private val context: Context) {
 
-    private var activeJob: Job? = null
-    private val callbackHandler = Handler(Looper.getMainLooper())
+    private var activeTransformer: Transformer? = null
+    private val mainHandler = Handler(Looper.getMainLooper())
 
-    /**
-     * Export a video with all editing applied.
-     *
-     * @param inputUri      Source video URI (file or content)
-     * @param outputUri     Destination URI (will be created)
-     * @param filter        Filter to burn in (null = none)
-     * @param intensity     Filter strength 0.0-1.0
-     * @param trimStartMs   Trim start (ms)
-     * @param trimEndMs     Trim end (ms)
-     * @param audioTrack    Optional music track to mix in
-     * @param audioVolume   Music volume 0.0-1.0
-     * @param origAudioVol  Original video audio volume 0.0-1.0
-     * @param textOverlays  Text stickers with time ranges
-     * @param aspectRatio   "9:16", "1:1", or "16:9"
-     * @param callback      Called on completion with (success, outputUri or error)
-     */
     fun export(
         inputUri: Uri,
         outputUri: Uri,
@@ -62,236 +64,363 @@ class ExportService(private val context: Context) {
         audioTrack: AudioTrack?,
         audioVolume: Float,
         origAudioVol: Float,
-        textOverlays: List<com.example.ui.editing.models.TextOverlay>,
+        textOverlays: List<EditorTextOverlay>,
         aspectRatio: String,
+        playbackSpeed: Float = 1.0f,
+        progress: ((Float) -> Unit)? = null,
         callback: (success: Boolean, outputUri: Uri?, error: String?) -> Unit
     ) {
-        activeJob = CoroutineScope(Dispatchers.Default).launch {
+        cancel()
+        mainHandler.post {
             try {
-                val inputPath = uriToPath(inputUri)
-                val outputPath = uriToPath(outputUri)
+                val durationMs = (trimEndMs - trimStartMs).coerceAtLeast(1000L)
+                val target = targetSize(aspectRatio)
+                val inputSize = probeVideoSize(inputUri)
 
-                // Ensure output directory exists
-                val outputFile = File(outputPath)
-                outputFile.parentFile.mkdirs()
-
-                // Build FFmpeg filter_complex
-                val filterComplex = buildFilterComplex(
+                val videoEffects = buildVideoEffects(
                     filter = filter,
                     intensity = intensity,
-                    trimStartMs = trimStartMs,
-                    trimEndMs = trimEndMs,
-                    audioTrack = audioTrack,
-                    audioVolume = audioVolume,
-                    origAudioVol = origAudioVol,
+                    targetWidth = target.first,
+                    targetHeight = target.second,
+                    inputWidth = inputSize.first,
+                    inputHeight = inputSize.second,
                     textOverlays = textOverlays,
-                    aspectRatio = aspectRatio
+                    trimStartMs = trimStartMs,
+                    speed = playbackSpeed
                 )
 
-                val durationMs = trimEndMs - trimStartMs
-                val durationSec = durationMs / 1000.0
-
-                val args = mutableListOf<String>()
-                args.add("-y") // overwrite output
-                args.add("-i")
-                args.add(inputPath)
-
-                // If we have an audio track, add it as second input
-                if (audioTrack != null) {
-                    val audioPath = uriToPath(Uri.parse(audioTrack.previewUrl))
-                    // Note: previewUrl may be a URL, not a local path. For production,
-                    // download the preview first, then pass the local path here.
-                    args.add("-i")
-                    args.add(audioPath)
+                val videoAudioProcessors = mutableListOf<AudioProcessor>()
+                if (origAudioVol < 0.99f) {
+                    videoAudioProcessors.add(VolumeAudioProcessor(origAudioVol))
+                }
+                if (playbackSpeed != 1.0f) {
+                    val speedPair = Effects.createExperimentalSpeedChangingEffect { playbackSpeed }
+                    speedPair.first?.let { videoAudioProcessors.add(it) }
+                    speedPair.second?.let { videoEffects.add(it) }
                 }
 
-                args.add("-filter_complex")
-                args.add(filterComplex)
+                val outputFile = File(outputUri.path ?: "")
+                outputFile.parentFile?.mkdirs()
+                if (outputFile.exists()) outputFile.delete()
 
-                args.add("-map")
-                args.add("[v]")
-                args.add("-map")
-                args.add("[a]")
+                val clippedVideo = MediaItem.Builder()
+                    .setUri(inputUri)
+                    .setClippingConfiguration(
+                        MediaItem.ClippingConfiguration.Builder()
+                            .setStartPositionMs(trimStartMs)
+                            .setEndPositionMs(trimEndMs)
+                            .build()
+                    )
+                    .build()
 
-                args.add("-c:v")
-                args.add("libx264")
-                args.add("-preset")
-                args.add("fast")
-                args.add("-crf")
-                args.add("23")
-                args.add("-c:a")
-                args.add("aac")
-                args.add("-b:a")
-                args.add("128k")
-                args.add("-shortest")
-                args.add("-t")
-                args.add(durationSec.toString())
-                args.add(outputPath)
+                val videoItem = EditedMediaItem.Builder(clippedVideo)
+                    .setEffects(Effects(videoAudioProcessors, videoEffects))
+                    .setRemoveAudio(origAudioVol <= 0.01f)
+                    .build()
 
-                FFmpegKitConfig.enableRedirection(callback)
+                val transformationRequest = TransformationRequest.Builder()
+                    .setVideoMimeType(MimeTypes.VIDEO_H264)
+                    .setAudioMimeType(MimeTypes.AUDIO_AAC)
+                    .setResolution(if (aspectRatio == "16:9") 720 else 1280)
+                    .build()
 
-                val session = FFmpegKit.executeAsync(
-                    args.joinToString(" "),
-                    FFmpegSessionCallback { session ->
-                        val rc = session.getReturnCode()
-                        if (ReturnCode.isSuccess(rc)) {
-                            callbackHandler.post {
-                                callback(true, outputUri, null)
-                            }
-                        } else {
-                            val failReason = session.getFailReason() ?: "Unknown FFmpeg error"
-                            val logs = session.getLogs() ?: ""
-                            callbackHandler.post {
-                                callback(false, null, "$failReason: $logs")
-                            }
+                val transformerBuilder = Transformer.Builder(context)
+                    .setTransformationRequest(transformationRequest)
+
+                val musicUri = audioTrack?.previewUrl?.let { Uri.parse(it) }
+                val canMixMusic = musicUri != null &&
+                    (musicUri.scheme == "http" || musicUri.scheme == "https" ||
+                        musicUri.scheme == "file" || musicUri.scheme == "content")
+
+                val transformer = if (canMixMusic && audioVolume > 0.01f) {
+                    val musicItem = EditedMediaItem.Builder(
+                        MediaItem.Builder()
+                            .setUri(musicUri!!)
+                            .setClippingConfiguration(
+                                MediaItem.ClippingConfiguration.Builder()
+                                    .setEndPositionMs(durationMs)
+                                    .build()
+                            )
+                            .build()
+                    )
+                        .setEffects(
+                            Effects(
+                                listOf(VolumeAudioProcessor(audioVolume.coerceIn(0f, 1f))),
+                                emptyList()
+                            )
+                        )
+                        .build()
+                    transformerBuilder.build().apply {
+                        start(
+                            Composition.Builder(
+                                EditedMediaItemSequence(videoItem),
+                                EditedMediaItemSequence(musicItem)
+                            ).build(),
+                            outputFile.absolutePath
+                        )
+                    }
+                } else {
+                    transformerBuilder.build().apply {
+                        start(videoItem, outputFile.absolutePath)
+                    }
+                }
+
+                activeTransformer = transformer
+                val holder = ProgressHolder()
+                val poll = object : Runnable {
+                    override fun run() {
+                        if (activeTransformer !== transformer) return
+                        val state = transformer.getProgress(holder)
+                        if (state == Transformer.PROGRESS_STATE_AVAILABLE) {
+                            progress?.invoke(holder.progress / 100f)
                         }
-                    },
-                    { _, _ -> }, // log callback
-                    { _, percentage -> },
-                    { _, timeUs -> },
-                    { _ -> }
-                )
-
-                session.join()
-
-            } catch (e: Exception) {
-                callbackHandler.post {
-                    callback(false, null, e.message ?: "Export failed")
+                        if (state != Transformer.PROGRESS_STATE_NOT_STARTED) {
+                            mainHandler.postDelayed(this, 150L)
+                        }
+                    }
                 }
+                mainHandler.post(poll)
+
+                var finished = false
+                fun finish(success: Boolean, error: String?) {
+                    if (finished) return
+                    finished = true
+                    if (activeTransformer === transformer) activeTransformer = null
+                    if (success) progress?.invoke(1f)
+                    callback(success, if (success) outputUri else null, error)
+                }
+
+                transformer.addListener(object : Transformer.Listener {
+                    override fun onCompleted(
+                        composition: Composition,
+                        exportResult: androidx.media3.transformer.ExportResult
+                    ) = finish(true, null)
+
+                    override fun onTransformationCompleted(inputMediaItem: MediaItem) =
+                        finish(true, null)
+
+                    override fun onError(
+                        composition: Composition,
+                        exportResult: androidx.media3.transformer.ExportResult,
+                        exportException: ExportException
+                    ) = finish(false, exportException.message ?: "Export failed")
+
+                    override fun onTransformationError(
+                        inputMediaItem: MediaItem,
+                        exception: Exception
+                    ) = finish(false, exception.message ?: "Export failed")
+                })
+            } catch (e: Exception) {
+                activeTransformer = null
+                callback(false, null, e.message ?: "Export failed")
             }
         }
     }
 
     fun cancel() {
-        activeJob?.cancel()
-        activeJob = null
-    }
-
-    // ── Helpers ──
-
-    private fun uriToPath(uri: Uri): String {
-        return if (uri.scheme == "file" || uri.scheme == null) {
-            uri.path ?: uri.toString()
-        } else {
-            // Content URI: copy to cache first
-            val file = File(context.cacheDir, "kolab_export_${System.currentTimeMillis()}.tmp")
-            context.contentResolver.openInputStream(uri)?.use { input ->
-                file.outputStream().use { output ->
-                    input.copyTo(output)
-                }
-            }
-            file.absolutePath
+        mainHandler.post {
+            activeTransformer?.cancel()
+            activeTransformer = null
         }
     }
 
-    /**
-     * Build an FFmpeg filter_complex string that:
-     * 1. Trims video to [trimStartMs, trimEndMs]
-     * 2. Applies aspect ratio crop/pad
-     * 3. Applies color filter (via `curves` or `eq`/`hue` etc.)
-     * 4. Burns text overlays (drawtext)
-     * 5. Mixes optional background music with original audio
-     */
-    private fun buildFilterComplex(
+    // ── Effect builders ──
+
+    private fun targetSize(aspectRatio: String): Pair<Int, Int> = when (aspectRatio) {
+        "1:1" -> 720 to 720
+        "16:9" -> 1280 to 720
+        else -> 720 to 1280
+    }
+
+    private fun probeVideoSize(uri: Uri): Pair<Int, Int> {
+        return try {
+            val retriever = MediaMetadataRetriever()
+            retriever.setDataSource(context, uri)
+            val w = retriever.extractMetadata(MediaMetadataRetriever.METADATA_KEY_VIDEO_WIDTH)?.toIntOrNull() ?: 720
+            val h = retriever.extractMetadata(MediaMetadataRetriever.METADATA_KEY_VIDEO_HEIGHT)?.toIntOrNull() ?: 1280
+            val rotation = retriever.extractMetadata(MediaMetadataRetriever.METADATA_KEY_VIDEO_ROTATION)?.toIntOrNull() ?: 0
+            retriever.release()
+            if (rotation == 90 || rotation == 270) h to w else w to h
+        } catch (_: Exception) {
+            720 to 1280
+        }
+    }
+
+    private fun buildVideoEffects(
         filter: VideoFilter?,
         intensity: Float,
+        targetWidth: Int,
+        targetHeight: Int,
+        inputWidth: Int,
+        inputHeight: Int,
+        textOverlays: List<EditorTextOverlay>,
         trimStartMs: Long,
-        trimEndMs: Long,
-        audioTrack: AudioTrack?,
-        audioVolume: Float,
-        origAudioVol: Float,
-        textOverlays: List<com.example.ui.editing.models.TextOverlay>,
-        aspectRatio: String
-    ): String {
-        val startSec = trimStartMs / 1000.0
-        val durationSec = (trimEndMs - trimStartMs) / 1000.0
+        speed: Float
+    ): MutableList<Effect> {
+        val effects = mutableListOf<Effect>()
+        val s = intensity.coerceIn(0f, 1f)
 
-        val parts = mutableListOf<String>()
-
-        // 1. Trim + aspect ratio
-        val trimFilter = "trim=start=$startSec:duration=$durationSec,setpts=PTS-STARTPTS"
-        val scaleFilter = when (aspectRatio) {
-            "1:1" -> "scale=720:720:force_original_aspect_ratio=decrease,pad=720:720:(ow-iw)/2:(oh-ih)/2"
-            "16:9" -> "scale=1280:720:force_original_aspect_ratio=decrease,pad=1280:720:(ow-iw)/2:(oh-ih)/2"
-            else -> "scale=720:1280:force_original_aspect_ratio=decrease,pad=720:1280:(ow-iw)/2:(oh-ih)/2" // 9:16
-        }
-        parts.add("[0:v]$trimFilter,$scaleFilter[v0]")
-
-        // 2. Apply color filter via ffmpeg `eq` or `curves`
-        val colorFilter = buildColorFilter(filter, intensity)
-        if (colorFilter.isNotEmpty()) {
-            parts.add("[v0]$colorFilter[v1]")
-            parts.add("[v1]format=yuv420p[v]")
+        // 1. Cover-crop to target aspect ratio
+        val inputAspect = inputWidth.toFloat() / inputHeight.coerceAtLeast(1)
+        val targetAspect = targetWidth.toFloat() / targetHeight.coerceAtLeast(1)
+        val scaleX: Float
+        val scaleY: Float
+        if (inputAspect > targetAspect) {
+            scaleX = targetAspect / inputAspect
+            scaleY = 1f
         } else {
-            parts.add("[v0]format=yuv420p[v]")
+            scaleX = 1f
+            scaleY = inputAspect / targetAspect
+        }
+        effects.add(ScaleAndRotateTransformation.Builder().setScale(scaleX, scaleY).build())
+
+        // 2. Colour grade matching NativeFilters preview
+        if (filter != null && filter.id != "clean" && s > 0f) {
+            val hsl = HslAdjustment.Builder()
+            val rgb = RgbAdjustment.Builder()
+            var rgbUsed = false
+            var contrast = 1f
+            var brightness = 0f
+            when (filter.id) {
+                "mono", "bw" -> hsl.adjustSaturation(-1f * s)
+                "vivid" -> hsl.adjustSaturation(0.45f * s).adjustLightness(0.02f * s)
+                "golden", "warm" -> {
+                    rgb.setRedScale(1f + 0.12f * s)
+                        .setGreenScale(1f + 0.04f * s)
+                        .setBlueScale(1f - 0.10f * s)
+                    rgbUsed = true
+                    hsl.adjustSaturation(0.15f * s)
+                }
+                "cool" -> {
+                    rgb.setRedScale(1f - 0.10f * s)
+                        .setGreenScale(1f + 0.03f * s)
+                        .setBlueScale(1f + 0.16f * s)
+                    rgbUsed = true
+                }
+                "retro" -> {
+                    hsl.adjustSaturation(-0.25f * s).adjustHue(0.04f * s)
+                    contrast = 1f - 0.1f * s
+                    brightness = 0.03f * s
+                }
+                "cinema" -> {
+                    hsl.adjustSaturation(0.1f * s)
+                    contrast = 1f + 0.12f * s
+                    brightness = -0.03f * s
+                }
+                "night" -> {
+                    hsl.adjustSaturation(-0.3f * s)
+                    contrast = 1f + 0.08f * s
+                    brightness = -0.1f * s
+                }
+                "dream" -> {
+                    hsl.adjustSaturation(0.2f * s).adjustLightness(0.05f * s)
+                    brightness = 0.04f * s
+                }
+                "cross" -> {
+                    rgb.setRedScale(1f + 0.18f * s).setBlueScale(1f - 0.18f * s)
+                    rgbUsed = true
+                    contrast = 1f + 0.08f * s
+                }
+            }
+            effects.add(hsl.build())
+            if (rgbUsed) effects.add(rgb.build())
+            if (contrast != 1f) effects.add(Contrast(contrast))
+            if (brightness != 0f) effects.add(Brightness(brightness))
         }
 
-        // 3. Text overlays (drawtext)
-        var textFilterInput = "[v]"
-        var filterIndex = 1
-        for (overlay in textOverlays) {
-            val startSecOverlay = overlay.startMs / 1000.0
-            val endSecOverlay = overlay.endMs / 1000.0
-            val escapedText = overlay.text.replace("'", "\\'").replace(":", "\\:")
-            val fontSize = overlay.size
-            val fontColor = overlay.color
-            val x = (overlay.x * 720).toInt() // assume 720 width base
-            val y = (overlay.y * 1280).toInt() // assume 1280 height base for 9:16
-
-            parts.add(
-                "[$filterIndex-1:v]drawtext=text='$escapedText':x=$x:y=$y:" +
-                "fontsize=$fontSize:fontcolor=$fontColor:" +
-                "enable='between(t,$startSecOverlay,$endSecOverlay)'[v$filterIndex]"
-            )
-            textFilterInput = "[v$filterIndex]"
-            filterIndex++
-        }
+        // 3. Timed text overlays
         if (textOverlays.isNotEmpty()) {
-            parts.add("$textFilterInput[v]")
+            val overlays = textOverlays.map { overlay ->
+                TimedTextOverlay(overlay, trimStartMs, targetWidth)
+            }
+            effects.add(OverlayEffect(ImmutableList.copyOf<TextureOverlay>(overlays)))
         }
 
-        // 4. Audio mixing
-        if (audioTrack != null) {
-            val audioStart = trimStartMs / 1000.0
-            val audioFilter = "[1:a]atrim=start=$audioStart:duration=$durationSec,asetpts=PTS-STARTPTS,volume=$audioVolume[aud];" +
-                "[0:a]volume=$origAudioVol[avod];" +
-                "[aud][avod]amerge=inputs=2[a]"
-            parts.add(audioFilter)
-        } else {
-            parts.add("[0:a]volume=$origAudioVol[a]")
+        // 4. Speed
+        if (speed != 1.0f) {
+            effects.add(SpeedChangeEffect(speed))
         }
 
-        return parts.joinToString(";")
+        return effects
     }
 
-    /**
-     * Map our VideoFilter to FFmpeg `eq`/`curves`/`hue` filters.
-     * FFmpeg doesn't have named filters like "golden", so we approximate
-     * with eq (contrast/brightness/saturation) and curves.
-     */
-    private fun buildColorFilter(filter: VideoFilter?, intensity: Float): String {
-        if (filter == null || intensity <= 0f) return ""
+    // ── Text overlay ──
 
-        val s = intensity
-        val sat = 1.0f
-        val bri = 0.0f
-        val con = 1.0f
+    private class TimedTextOverlay(
+        private val overlay: EditorTextOverlay,
+        private val trimStartMs: Long,
+        private val outputWidth: Int
+    ) : TextOverlay() {
 
-        val eqArgs = when (filter.id) {
-            "golden"   -> "saturation=${1.0 + 0.2 * s}:brightness=${0.05 * s}:contrast=${1.0 + 0.1 * s}"
-            "cool"     -> "saturation=${1.0 + 0.1 * s}:brightness=${-0.05 * s}:contrast=${1.0 + 0.05 * s}"
-            "vivid"    -> "saturation=${1.0 + 0.4 * s}:brightness=${0.02 * s}:contrast=${1.0 + 0.15 * s}"
-            "mono"     -> "saturation=0"
-            "retro"    -> "saturation=${1.0 - 0.2 * s}:brightness=${0.03 * s}:contrast=${1.0 - 0.1 * s}"
-            "cinema"   -> "saturation=${1.0 + 0.1 * s}:brightness=${-0.03 * s}:contrast=${1.0 + 0.05 * s}"
-            "warm"     -> "saturation=${1.0 + 0.15 * s}:brightness=${0.04 * s}:contrast=${1.0 + 0.05 * s}"
-            "night"    -> "saturation=${1.0 - 0.3 * s}:brightness=${-0.1 * s}:contrast=${1.0 + 0.05 * s}"
-            "dream"    -> "saturation=${1.0 + 0.2 * s}:brightness=${0.03 * s}:contrast=${0.95}"
-            "bw"       -> "saturation=0"
-            "cross"    -> "saturation=${1.0 + 0.1 * s}:contrast=${1.0 + 0.05 * s}"
-            else       -> "saturation=1:brightness=0:contrast=1"
+        private val settings = OverlaySettings.Builder()
+            .setBackgroundFrameAnchor(overlay.x.coerceIn(0f, 1f) * 2f - 1f, overlay.y.coerceIn(0f, 1f) * 2f - 1f)
+            .setOverlayFrameAnchor(overlay.x.coerceIn(0f, 1f) * 2f - 1f, overlay.y.coerceIn(0f, 1f) * 2f - 1f)
+            .build()
+
+        override fun getText(presentationTimeUs: Long): SpannableString? {
+            val timeMs = presentationTimeUs / 1000L + trimStartMs
+            if (timeMs < overlay.startMs || timeMs > overlay.endMs) return null
+            val spannable = SpannableString(overlay.text)
+            val sizePx = (overlay.size * (outputWidth / 360f)).toInt().coerceIn(16, 180)
+            spannable.setSpan(AbsoluteSizeSpan(sizePx), 0, spannable.length, 0)
+            spannable.setSpan(ForegroundColorSpan(overlay.color), 0, spannable.length, 0)
+            spannable.setSpan(StyleSpan(Typeface.BOLD), 0, spannable.length, 0)
+            return spannable
         }
 
-        return "eq=$eqArgs"
+        override fun getOverlaySettings(presentationTimeUs: Long): OverlaySettings = settings
+    }
+
+    /** Simple PCM volume multiplier for mixing original audio and music. */
+    private class VolumeAudioProcessor(private val volume: Float) : BaseAudioProcessor() {
+        override fun onConfigure(inputAudioFormat: AudioProcessor.AudioFormat): AudioProcessor.AudioFormat {
+            if (inputAudioFormat.encoding != AudioProcessor.AudioFormat.ENCODING_PCM_16BIT &&
+                inputAudioFormat.encoding != AudioProcessor.AudioFormat.ENCODING_PCM_FLOAT
+            ) {
+                throw AudioProcessor.UnhandledAudioFormatException(inputAudioFormat)
+            }
+            return inputAudioFormat
+        }
+
+        override fun isActive(): Boolean = volume < 0.999f && volume > 0.001f
+
+        override fun queueInput(inputBuffer: ByteBuffer) {
+            val count = inputBuffer.remaining()
+            if (count == 0) return
+            val out = replaceOutputBuffer(count)
+            if (inputAudioFormat.encoding == AudioProcessor.AudioFormat.ENCODING_PCM_16BIT) {
+                if (ByteOrder.nativeOrder() == ByteOrder.LITTLE_ENDIAN) {
+                    var i = 0
+                    while (i + 1 < count) {
+                        val sample = (inputBuffer.get(i).toInt() and 0xFF) or
+                            (inputBuffer.get(i + 1).toInt() shl 8)
+                        val scaled = (sample * volume).toInt().coerceIn(-32768, 32767)
+                        out.put(i, (scaled and 0xFF).toByte())
+                        out.put(i + 1, ((scaled shr 8) and 0xFF).toByte())
+                        i += 2
+                    }
+                } else {
+                    var i = 0
+                    while (i + 1 < count) {
+                        val sample = (inputBuffer.get(i).toInt() shl 8) or
+                            (inputBuffer.get(i + 1).toInt() and 0xFF)
+                        val scaled = (sample * volume).toInt().coerceIn(-32768, 32767)
+                        out.put(i, ((scaled shr 8) and 0xFF).toByte())
+                        out.put(i + 1, (scaled and 0xFF).toByte())
+                        i += 2
+                    }
+                }
+                out.position(count)
+            } else {
+                var i = 0
+                while (i + 3 < count) {
+                    val sample = java.lang.Float.intBitsToFloat(inputBuffer.getInt(i))
+                    out.putFloat(i, sample * volume)
+                    i += 4
+                }
+                out.position(count)
+            }
+            inputBuffer.position(inputBuffer.limit())
+        }
     }
 }

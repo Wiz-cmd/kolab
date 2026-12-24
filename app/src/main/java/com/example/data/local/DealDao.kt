@@ -17,6 +17,6 @@ interface DealDao {
     @Query("SELECT * FROM cached_deal WHERE dealId = :dealId")
     suspend fun getById(dealId: String): CachedDeal?
 
-    @Query("SELECT * FROM cached_deal ORDER BY cachedAt DESC")
+    @Query("SELECT * FROM cached_deal ORDER BY cached_at DESC")
     fun getAllCached(): Flow<List<CachedDeal>>
 }

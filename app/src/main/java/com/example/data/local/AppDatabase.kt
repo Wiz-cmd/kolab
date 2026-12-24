@@ -43,14 +43,14 @@ abstract class AppDatabase : RoomDatabase() {
                 instance
             }
         }
-    }
 
-    // Migration from version 1 to 2 — add bookmarks table
-    val MIGRATION_1_2 = object : Migration(1, 2) {
-        override fun migrate(database: SupportSQLiteDatabase) {
-            database.execSQL(
-                "CREATE TABLE IF NOT EXISTS `cached_bookmark` (`postId` TEXT NOT NULL, `userId` TEXT NOT NULL, `createdAt` INTEGER NOT NULL, PRIMARY KEY(`postId`, `userId`))"
-            )
+        // Migration from version 1 to 2 — add bookmarks table
+        private val MIGRATION_1_2 = object : Migration(1, 2) {
+            override fun migrate(database: SupportSQLiteDatabase) {
+                database.execSQL(
+                    "CREATE TABLE IF NOT EXISTS `cached_bookmark` (`postId` TEXT NOT NULL, `userId` TEXT NOT NULL, `created_at` INTEGER NOT NULL, PRIMARY KEY(`postId`, `userId`))"
+                )
+            }
         }
     }
 }

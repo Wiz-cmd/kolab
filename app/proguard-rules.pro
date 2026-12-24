@@ -23,10 +23,6 @@
 -keep class androidx.media3.source.** { *; }
 -keep class androidx.media3.common.util.** { *; }
 
-# FFmpeg-kit
--keep class com.arthenica.ffmpegkit.** { *; }
--keep class com.arthenica.ffmpegkit.config.** { *; }
-
 # Room
 -keep class androidx.room.** { *; }
 -keep class com.example.data.local.** { *; }
@@ -58,9 +54,6 @@
 -keep class com.example.data.** { *; }
 -keep class com.kolab.data.** { *; }
 
-# Keep native libraries
--keeplibswithmodes
--keep class org.bytedeco.** { *; }
 
 # Allow JNI
 -keepclasseswithmembers class * {

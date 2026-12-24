@@ -130,6 +130,7 @@ fun VideoEditorScreen(
                     TextButton(
                         onClick = {
                             viewModel.export(
+                                context = context.applicationContext,
                                 inputUri = uri ?: return@TextButton,
                                 outputUri = android.net.Uri.fromFile(java.io.File(context.cacheDir, "kolab_export_${System.currentTimeMillis()}.mp4")),
                                 filter = selectedFilter,
@@ -471,6 +472,7 @@ fun VideoEditorScreen(
             Button(
                 onClick = {
                     viewModel.export(
+                        context = context.applicationContext,
                         inputUri = uri ?: return,
                         outputUri = android.net.Uri.fromFile(java.io.File(context.cacheDir, "kolab_export_${System.currentTimeMillis()}.mp4")),
                         filter = selectedFilter,

@@ -17,6 +17,6 @@ interface HotspotDao {
     @Query("DELETE FROM cached_hotspot")
     suspend fun deleteAll()
 
-    @Query("SELECT * FROM cached_hotspot ORDER BY cachedAt DESC")
+    @Query("SELECT * FROM cached_hotspot ORDER BY cached_at DESC")
     fun getAllCached(): Flow<List<CachedHotspot>>
 }

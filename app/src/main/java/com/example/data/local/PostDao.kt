@@ -17,7 +17,7 @@ interface PostDao {
     @Query("DELETE FROM cached_post")
     suspend fun deleteAll()
 
-    @Query("SELECT * FROM cached_post ORDER BY cachedAt DESC")
+    @Query("SELECT * FROM cached_post ORDER BY cached_at DESC")
     fun getAllCached(): Flow<List<CachedPost>>
 
     @Query("SELECT * FROM cached_post WHERE postId = :postId")

@@ -17,6 +17,6 @@ interface ProfileDao {
     @Query("SELECT * FROM cached_profile WHERE userId = :userId")
     suspend fun getById(userId: String): CachedProfile?
 
-    @Query("SELECT * FROM cached_profile ORDER BY cachedAt DESC")
+    @Query("SELECT * FROM cached_profile ORDER BY cached_at DESC")
     fun getAllCached(): Flow<List<CachedProfile>>
 }

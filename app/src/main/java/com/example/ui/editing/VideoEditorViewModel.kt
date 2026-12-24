@@ -1,5 +1,6 @@
 package com.example.ui.editing
 
+import android.content.Context
 import android.net.Uri
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
@@ -189,6 +190,64 @@ class VideoEditorViewModel : ViewModel() {
 
     val canExport: Boolean
         get() = _inputUri.value != null && !_isExporting.value
+
+    private var exportService: ExportService? = null
+
+    fun export(
+        context: Context,
+        inputUri: Uri,
+        outputUri: Uri,
+        filter: VideoFilter?,
+        intensity: Float,
+        trimStartMs: Long,
+        trimEndMs: Long,
+        audioTrack: AudioTrack?,
+        audioVolume: Float,
+        origAudioVol: Float,
+        textOverlays: List<TextOverlay>,
+        aspectRatio: String,
+        callback: (success: Boolean, outputUri: Uri?, error: String?) -> Unit
+    ) {
+        if (_isExporting.value) return
+        _isExporting.value = true
+        _exportProgress.value = 0f
+        _exportError.value = null
+
+        val service = ExportService(context.applicationContext)
+        exportService = service
+        service.export(
+            inputUri = inputUri,
+            outputUri = outputUri,
+            filter = filter,
+            intensity = intensity,
+            trimStartMs = trimStartMs,
+            trimEndMs = trimEndMs,
+            audioTrack = audioTrack,
+            audioVolume = audioVolume,
+            origAudioVol = origAudioVol,
+            textOverlays = textOverlays,
+            aspectRatio = aspectRatio,
+            playbackSpeed = _playbackSpeed.value,
+            progress = { p -> _exportProgress.value = p },
+            callback = { success, uri, error ->
+                _isExporting.value = false
+                if (success) _exportProgress.value = 1f else _exportError.value = error
+                callback(success, uri, error)
+            }
+        )
+    }
+
+    fun cancelExport() {
+        exportService?.cancel()
+        exportService = null
+        _isExporting.value = false
+        _exportProgress.value = 0f
+    }
+
+    override fun onCleared() {
+        cancelExport()
+        super.onCleared()
+    }
 
     fun reset() {
         _inputUri.value = null

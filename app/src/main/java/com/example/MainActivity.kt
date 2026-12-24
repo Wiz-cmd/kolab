@@ -410,8 +410,8 @@ fun KolabApp(
                 initialUri = editingUri,
                 initialIsVideo = editingIsVideo,
                 initialDurationMs = editingDurationMs,
-                onExportCompleted = { exportedUri ->
-                    exportedUri = exportedUri
+                onExportCompleted = { uri ->
+                    exportedUri = uri
                     showVideoEditor = false
                     viewModel.selectTab(NavigationTab.HOME)
                 },
@@ -611,8 +611,8 @@ private fun MainAppScaffold(
                         initialUri = editingUri,
                         initialIsVideo = editingIsVideo,
                         initialDurationMs = editingDurationMs,
-                        onExportCompleted = { exportedUri ->
-                            exportedUri = exportedUri
+                        onExportCompleted = { uri ->
+                            exportedUri = uri
                             viewModel.selectTab(NavigationTab.HOME)
                             showVideoEditor = false
                         },

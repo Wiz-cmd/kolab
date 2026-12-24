@@ -5,9 +5,6 @@ import android.graphics.Color
 import android.graphics.ColorMatrix
 import android.graphics.ColorMatrixColorFilter
 import android.graphics.Paint
-import android.os.Build
-import android.renderscript.RenderScript
-import android.renderscript.ScriptIntrinsicColorMatrix
 import androidx.compose.ui.graphics.Color as ComposeColor
 
 /**
@@ -21,13 +18,6 @@ import androidx.compose.ui.graphics.Color as ComposeColor
  * AGE) loaded from `res/raw/` so filters look identical in preview and export.
  */
 object NativeFilters {
-
-    private val rs by lazy { RenderScript.create(context) }
-
-    private lateinit var context: android.content.Context
-    fun init(ctx: android.content.Context) {
-        context = ctx
-    }
 
     /**
      * Apply a [VideoFilter] to a [Bitmap] and return a new filtered Bitmap.
@@ -171,33 +161,9 @@ object NativeFilters {
         return m
     }
 
-    /**
-     * Apply a ColorMatrix to a Bitmap using RenderScript (API 16+) or a
-     * Paint-based fallback.
-     */
+    /** Apply a ColorMatrix to a Bitmap using a hardware-accelerated Canvas Paint. */
     private fun applyColorMatrix(bitmap: Bitmap, matrix: ColorMatrix, intensity: Float): Bitmap {
         val result = bitmap.copy(Bitmap.Config.ARGB_8888, true)
-        val width = result.width
-        val height = result.height
-
-        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.JELLY_BEAN_MR1) {
-            try {
-                val script = ScriptIntrinsicColorMatrix.create(rs)
-                script.setColorMatrix(matrix)
-                val allocationIn = android.renderscript.Allocation.createFromBitmap(rs, bitmap)
-                val allocationOut = android.renderscript.Allocation.createTyped(rs, allocationIn)
-                script.forEach(allocationIn, allocationOut)
-                allocationOut.copyTo(result)
-                allocationIn.destroy()
-                allocationOut.destroy()
-                script.destroy()
-                return result
-            } catch (e: Exception) {
-                // Fall through to Paint fallback
-            }
-        }
-
-        // Paint fallback
         val paint = Paint()
         paint.colorFilter = ColorMatrixColorFilter(matrix)
         val canvas = android.graphics.Canvas(result)
