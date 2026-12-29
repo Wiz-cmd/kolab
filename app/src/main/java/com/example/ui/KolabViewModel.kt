@@ -54,6 +54,7 @@ enum class AuthStep {
 enum class NavigationTab {
     HOME,
     DISCOVER,
+    CREATE,
     PLACES,
     EDIT,
     PROFILE

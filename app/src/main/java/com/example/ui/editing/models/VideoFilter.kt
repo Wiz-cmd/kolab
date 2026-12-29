@@ -25,63 +25,63 @@ val DEFAULT_FILTERS = listOf(
     VideoFilter(
         id = "clean",
         name = "Clean",
-        thumbnailColor = 0xFF6366F1, // indigo
+        thumbnailColor = 0xFF6366F1.toInt(), // indigo
         renderEffect = null,
         intensity = 1.0f
     ),
     VideoFilter(
         id = "golden",
         name = "Golden Hour",
-        thumbnailColor = 0xFFF59E0B, // amber
+        thumbnailColor = 0xFFF59E0B.toInt(), // amber
         renderEffect = "warm_glow",
         intensity = 0.8f
     ),
     VideoFilter(
         id = "cool",
         name = "Cool",
-        thumbnailColor = 0xFF06B6D4, // cyan
+        thumbnailColor = 0xFF06B6D4.toInt(), // cyan
         renderEffect = "cool_teal",
         intensity = 0.7f
     ),
     VideoFilter(
         id = "vivid",
         name = "Vivid",
-        thumbnailColor = 0xFFEF4444, // red
+        thumbnailColor = 0xFFEF4444.toInt(), // red
         renderEffect = "saturation_boost",
         intensity = 0.9f
     ),
     VideoFilter(
         id = "mono",
         name = "Mono",
-        thumbnailColor = 0xFF94A3B8, // slate
+        thumbnailColor = 0xFF94A3B8.toInt(), // slate
         renderEffect = "desaturate",
         intensity = 1.0f
     ),
     VideoFilter(
         id = "retro",
         name = "Retro",
-        thumbnailColor = 0xFFC084FC, // purple
+        thumbnailColor = 0xFFC084FC.toInt(), // purple
         renderEffect = "vintage_fade",
         intensity = 0.6f
     ),
     VideoFilter(
         id = "cinema",
         name = "Cinema",
-        thumbnailColor = 0xFF10B981, // emerald
+        thumbnailColor = 0xFF10B981.toInt(), // emerald
         renderEffect = "anamorphic_look",
         intensity = 0.7f
     ),
     VideoFilter(
         id = "warm",
         name = "Warm",
-        thumbnailColor = 0xFFF97316, // orange
+        thumbnailColor = 0xFFF97316.toInt(), // orange
         renderEffect = "warmth",
         intensity = 0.6f
     ),
     VideoFilter(
         id = "night",
         name = "Night",
-        thumbnailColor = 0xFF1E293B, // dark slate
+        thumbnailColor = 0xFF1E293B.toInt(), // dark slate
         renderEffect = "low_light",
         intensity = 0.5f,
         isPro = false
@@ -89,21 +89,21 @@ val DEFAULT_FILTERS = listOf(
     VideoFilter(
         id = "dream",
         name = "Dream",
-        thumbnailColor = 0xFFEC4899, // pink
+        thumbnailColor = 0xFFEC4899.toInt(), // pink
         renderEffect = "soft_bloom",
         intensity = 0.7f
     ),
     VideoFilter(
         id = "bw",
         name = "Black & White",
-        thumbnailColor = 0xFF64748B, // slate gray
+        thumbnailColor = 0xFF64748B.toInt(), // slate gray
         renderEffect = "black_white",
         intensity = 1.0f
     ),
     VideoFilter(
         id = "cross",
         name = "Cross Process",
-        thumbnailColor = 0xFF8B5CF6, // violet
+        thumbnailColor = 0xFF8B5CF6.toInt(), // violet
         renderEffect = "cross_process",
         intensity = 0.5f,
         isPro = false

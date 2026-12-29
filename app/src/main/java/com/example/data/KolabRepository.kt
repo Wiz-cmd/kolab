@@ -68,6 +68,9 @@ class KolabRepository(
 
     constructor(context: Context) : this(context, ApiClient.getApi(), AppGraph.tokenManager, AppGraph.socketManager)
 
+    private val offlineRepository: com.example.data.local.OfflineRepository
+        get() = com.example.data.local.OfflineRepository.getInstance(context)
+
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
 
     // ── UI-facing state ─────────────────────────────────────────────────

@@ -25,11 +25,12 @@ import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.default.Email
-import androidx.compose.material.icons.default.Lock
-import androidx.compose.material.icons.default.Person
-import androidx.compose.material.icons.default.Visibility
-import androidx.compose.material.icons.default.VisibilityOff
+import androidx.compose.material.icons.filled.Email
+import androidx.compose.material.icons.filled.Event
+import androidx.compose.material.icons.filled.Lock
+import androidx.compose.material.icons.filled.Person
+import androidx.compose.material.icons.filled.Visibility
+import androidx.compose.material.icons.filled.VisibilityOff
 import androidx.compose.material3.Button
 import androidx.compose.material3.Checkbox
 import androidx.compose.material3.HorizontalDivider
@@ -176,7 +177,7 @@ fun SignUpScreen(viewModel: KolabViewModel) {
                             shape = RoundedCornerShape(14.dp),
                             leadingIcon = {
                                 Icon(
-                                    imageVector = Icons.Default.Person,
+                                    imageVector = Icons.Filled.Person,
                                     contentDescription = "Name Icon",
                                     tint = TextSecondary,
                                     modifier = Modifier.size(20.dp)
@@ -222,7 +223,7 @@ fun SignUpScreen(viewModel: KolabViewModel) {
                             shape = RoundedCornerShape(14.dp),
                             leadingIcon = {
                                 Icon(
-                                    imageVector = Icons.Default.Event,
+                                    imageVector = Icons.Filled.Event,
                                     contentDescription = "DOB Icon",
                                     tint = TextSecondary,
                                     modifier = Modifier.size(20.dp)
@@ -238,7 +239,7 @@ fun SignUpScreen(viewModel: KolabViewModel) {
                             ),
                             singleLine = true,
                             keyboardOptions = KeyboardOptions(
-                                keyboardType = KeyboardType.Date,
+                                keyboardType = KeyboardType.Number,
                                 imeAction = ImeAction.Next
                             )
                         )
@@ -263,7 +264,7 @@ fun SignUpScreen(viewModel: KolabViewModel) {
                             shape = RoundedCornerShape(14.dp),
                             leadingIcon = {
                                 Icon(
-                                    imageVector = Icons.Default.Email,
+                                    imageVector = Icons.Filled.Email,
                                     contentDescription = "Email Icon",
                                     tint = TextSecondary,
                                     modifier = Modifier.size(20.dp)
@@ -305,7 +306,7 @@ fun SignUpScreen(viewModel: KolabViewModel) {
                             visualTransformation = if (passwordVisible) VisualTransformation.None else PasswordVisualTransformation(),
                             leadingIcon = {
                                 Icon(
-                                    imageVector = Icons.Default.Lock,
+                                    imageVector = Icons.Filled.Lock,
                                     contentDescription = "Lock Icon",
                                     tint = TextSecondary,
                                     modifier = Modifier.size(20.dp)
@@ -314,7 +315,7 @@ fun SignUpScreen(viewModel: KolabViewModel) {
                             trailingIcon = {
                                 IconButton(onClick = { passwordVisible = !passwordVisible }) {
                                     Icon(
-                                        imageVector = if (passwordVisible) Icons.Default.VisibilityOff else Icons.Default.Visibility,
+                                        imageVector = if (passwordVisible) Icons.Filled.VisibilityOff else Icons.Filled.Visibility,
                                         contentDescription = "Toggle password visibility",
                                         tint = TextMuted,
                                         modifier = Modifier.size(18.dp)

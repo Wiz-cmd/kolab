@@ -94,7 +94,11 @@ class ExportService(private val context: Context) {
                     videoAudioProcessors.add(VolumeAudioProcessor(origAudioVol))
                 }
                 if (playbackSpeed != 1.0f) {
-                    val speedPair = Effects.createExperimentalSpeedChangingEffect { playbackSpeed }
+                    val speedProvider = object : androidx.media3.common.audio.SpeedProvider {
+                        override fun getSpeed(timeUs: Long): Float = playbackSpeed
+                        override fun getNextSpeedChangeTimeUs(timeUs: Long): Long = Long.MAX_VALUE
+                    }
+                    val speedPair = Effects.createExperimentalSpeedChangingEffect(speedProvider)
                     speedPair.first?.let { videoAudioProcessors.add(it) }
                     speedPair.second?.let { videoEffects.add(it) }
                 }
@@ -121,7 +125,6 @@ class ExportService(private val context: Context) {
                 val transformationRequest = TransformationRequest.Builder()
                     .setVideoMimeType(MimeTypes.VIDEO_H264)
                     .setAudioMimeType(MimeTypes.AUDIO_AAC)
-                    .setResolution(if (aspectRatio == "16:9") 720 else 1280)
                     .build()
 
                 val transformerBuilder = Transformer.Builder(context)
@@ -357,9 +360,9 @@ class ExportService(private val context: Context) {
             .setOverlayFrameAnchor(overlay.x.coerceIn(0f, 1f) * 2f - 1f, overlay.y.coerceIn(0f, 1f) * 2f - 1f)
             .build()
 
-        override fun getText(presentationTimeUs: Long): SpannableString? {
+        override fun getText(presentationTimeUs: Long): SpannableString {
             val timeMs = presentationTimeUs / 1000L + trimStartMs
-            if (timeMs < overlay.startMs || timeMs > overlay.endMs) return null
+            if (timeMs < overlay.startMs || timeMs > overlay.endMs) return SpannableString("")
             val spannable = SpannableString(overlay.text)
             val sizePx = (overlay.size * (outputWidth / 360f)).toInt().coerceIn(16, 180)
             spannable.setSpan(AbsoluteSizeSpan(sizePx), 0, spannable.length, 0)
@@ -374,8 +377,8 @@ class ExportService(private val context: Context) {
     /** Simple PCM volume multiplier for mixing original audio and music. */
     private class VolumeAudioProcessor(private val volume: Float) : BaseAudioProcessor() {
         override fun onConfigure(inputAudioFormat: AudioProcessor.AudioFormat): AudioProcessor.AudioFormat {
-            if (inputAudioFormat.encoding != AudioProcessor.AudioFormat.ENCODING_PCM_16BIT &&
-                inputAudioFormat.encoding != AudioProcessor.AudioFormat.ENCODING_PCM_FLOAT
+            if (inputAudioFormat.encoding != androidx.media3.common.C.ENCODING_PCM_16BIT &&
+                inputAudioFormat.encoding != androidx.media3.common.C.ENCODING_PCM_FLOAT
             ) {
                 throw AudioProcessor.UnhandledAudioFormatException(inputAudioFormat)
             }
@@ -388,7 +391,7 @@ class ExportService(private val context: Context) {
             val count = inputBuffer.remaining()
             if (count == 0) return
             val out = replaceOutputBuffer(count)
-            if (inputAudioFormat.encoding == AudioProcessor.AudioFormat.ENCODING_PCM_16BIT) {
+            if (inputAudioFormat.encoding == androidx.media3.common.C.ENCODING_PCM_16BIT) {
                 if (ByteOrder.nativeOrder() == ByteOrder.LITTLE_ENDIAN) {
                     var i = 0
                     while (i + 1 < count) {

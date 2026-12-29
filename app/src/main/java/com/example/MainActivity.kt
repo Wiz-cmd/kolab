@@ -343,7 +343,20 @@ fun KolabApp(
                         viewModel = viewModel,
                         currentTab = currentTab,
                         onTabSelected = { viewModel.selectTab(it) },
-                        onOpenChat = { dealId -> activeChatDeal = dealId }
+                        onOpenChat = { dealId -> activeChatDeal = dealId },
+                        videoEditorViewModel = videoEditorViewModel,
+                        editingUri = editingUri,
+                        editingIsVideo = editingIsVideo,
+                        editingDurationMs = editingDurationMs,
+                        onEditorExportCompleted = { uri ->
+                            exportedUri = uri
+                            showVideoEditor = false
+                            viewModel.selectTab(NavigationTab.HOME)
+                        },
+                        onEditorCancel = {
+                            showVideoEditor = false
+                            editingUri = null
+                        }
                     )
                 }
             }
@@ -575,7 +588,13 @@ private fun MainAppScaffold(
     viewModel: KolabViewModel,
     currentTab: NavigationTab,
     onTabSelected: (NavigationTab) -> Unit,
-    onOpenChat: (String) -> Unit
+    onOpenChat: (String) -> Unit,
+    videoEditorViewModel: VideoEditorViewModel,
+    editingUri: Uri?,
+    editingIsVideo: Boolean,
+    editingDurationMs: Long,
+    onEditorExportCompleted: (Uri?) -> Unit,
+    onEditorCancel: () -> Unit
 ) {
     val dataError by viewModel.dataError.collectAsState()
 
@@ -612,14 +631,9 @@ private fun MainAppScaffold(
                         initialIsVideo = editingIsVideo,
                         initialDurationMs = editingDurationMs,
                         onExportCompleted = { uri ->
-                            exportedUri = uri
-                            viewModel.selectTab(NavigationTab.HOME)
-                            showVideoEditor = false
+                            onEditorExportCompleted(uri)
                         },
-                        onCancel = {
-                            showVideoEditor = false
-                            editingUri = null
-                        }
+                        onCancel = onEditorCancel
                     )
                     NavigationTab.PROFILE -> ProfileScreen(viewModel = viewModel, onOpenChat = onOpenChat)
                 }

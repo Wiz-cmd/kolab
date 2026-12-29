@@ -1,104 +1,114 @@
 package com.example.ui.editing
 
-import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.width
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.Close
+import androidx.compose.material3.Button
+import androidx.compose.material3.ButtonDefaults
+import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
+import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.Slider
 import androidx.compose.material3.Text
+import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableStateOf
-import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 
+@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun TrimEditor(
-    startMs: Long,
-    endMs: Long,
-    maxMs: Long,
-    onTrimChanged: (Long, Long) -> Unit
+    durationMs: Long,
+    trimStartMs: Long,
+    trimEndMs: Long,
+    playbackSpeed: Float,
+    aspectRatio: String,
+    originalAudioVolume: Float,
+    onTrimRange: (Long, Long) -> Unit,
+    onSpeedChange: (Float) -> Unit,
+    onAspectRatio: (String) -> Unit,
+    onOriginalVolume: (Float) -> Unit,
+    onClose: () -> Unit
 ) {
-    var startSec by remember { mutableStateOf(startMs / 1000f) }
-    var endSec by remember { mutableStateOf(endMs / 1000f) }
-    var maxSec by remember { mutableStateOf(maxMs / 1000f) }
+    val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
+    val maxDuration = durationMs.coerceAtLeast(1000L)
 
-    Column(
-        modifier = Modifier.fillMaxWidth()
+    ModalBottomSheet(
+        onDismissRequest = onClose,
+        sheetState = sheetState,
+        containerColor = Color(0xFF0F172A)
     ) {
-        Row(
-            modifier = Modifier
-                .fillMaxWidth()
-                .padding(horizontal = 8.dp),
-            verticalAlignment = androidx.compose.foundation.layout.Alignment.CenterVertically
-        ) {
-            Text(
-                text = "${(startMs / 1000).toInt().toString().padStart(2, '0')}s",
-                style = androidx.compose.material3.TextStyle(
-                    fontSize = 12.sp,
-                    color = Color(0xFF94A3B8)
-                )
-            )
-            Spacer(modifier = androidx.compose.foundation.layout.width(4.dp))
-            Slider(
-                value = startSec,
-                onValueChange = {
-                    val newStart = (it * 1000).toLong()
-                    if (newStart < endMs - 1000) {
-                        onTrimChanged(newStart, endMs)
-                    }
-                },
-                valueRange = 0f..maxSec,
-                steps = (maxSec.toInt()).coerceAtLeast(1),
-                colors = androidx.compose.material3.SliderDefaults.colors(
-                    activeTrackColor = Color(0xFF6366F1),
-                    inactiveTrackColor = Color(0xFF334155)
-                )
-            )
-            Spacer(modifier = androidx.compose.foundation.layout.width(4.dp))
-            Text(
-                text = "${(endMs / 1000).toInt().toString().padStart(2, '0')}s",
-                style = androidx.compose.material3.TextStyle(
-                    fontSize = 12.sp,
-                    color = Color(0xFF94A3B8)
-                )
-            )
-        }
+        Column(modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 8.dp)) {
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Text("Trim & Adjust", color = Color.White, fontSize = 18.sp, fontWeight = FontWeight.Bold)
+                IconButton(onClick = onClose) {
+                    Icon(Icons.Filled.Close, contentDescription = "Close", tint = Color.White)
+                }
+            }
 
-        Row(
-            modifier = Modifier
-                .fillMaxWidth()
-                .padding(horizontal = 8.dp),
-            verticalAlignment = androidx.compose.foundation.layout.Alignment.CenterVertically
-        ) {
+            Spacer(Modifier.height(12.dp))
+            Text("Start: ${trimStartMs / 1000}s", color = Color(0xFFCBD5E1), fontSize = 13.sp)
             Slider(
-                value = endSec,
-                onValueChange = {
-                    val newEnd = (it * 1000).toLong()
-                    if (newEnd > startMs + 1000 && newEnd <= maxMs) {
-                        onTrimChanged(startMs, newEnd)
-                    }
-                },
-                valueRange = 1f..maxSec,
-                steps = (maxSec.toInt()).coerceAtLeast(1),
-                colors = androidx.compose.material3.SliderDefaults.colors(
-                    activeTrackColor = Color(0xFF6366F1),
-                    inactiveTrackColor = Color(0xFF334155)
-                )
+                value = trimStartMs.toFloat(),
+                onValueChange = { onTrimRange(it.toLong().coerceAtMost(trimEndMs - 1000L), trimEndMs) },
+                valueRange = 0f..(maxDuration - 1000L).toFloat().coerceAtLeast(1f)
             )
-        }
-    }
 
-    private fun String.padStart(minLength: Int, padChar: Char): String {
-        return if (length >= minLength) this else (padChar.repeat(minLength - length) + this)
+            Text("End: ${trimEndMs / 1000}s", color = Color(0xFFCBD5E1), fontSize = 13.sp)
+            Slider(
+                value = trimEndMs.toFloat(),
+                onValueChange = { onTrimRange(trimStartMs, it.toLong().coerceAtLeast(trimStartMs + 1000L)) },
+                valueRange = 1000f..maxDuration.toFloat()
+            )
+
+            Spacer(Modifier.height(8.dp))
+            Text("Speed: ${playbackSpeed}x", color = Color(0xFFCBD5E1), fontSize = 13.sp)
+            Slider(value = playbackSpeed, onValueChange = onSpeedChange, valueRange = 0.5f..2.0f)
+
+            Text("Original audio: ${(originalAudioVolume * 100).toInt()}%", color = Color(0xFFCBD5E1), fontSize = 13.sp)
+            Slider(value = originalAudioVolume, onValueChange = onOriginalVolume, valueRange = 0f..1f)
+
+            Spacer(Modifier.height(10.dp))
+            Text("Aspect ratio", color = Color(0xFFCBD5E1), fontSize = 13.sp)
+            Spacer(Modifier.height(6.dp))
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                listOf("9:16", "1:1", "16:9").forEach { ratio ->
+                    val selected = aspectRatio == ratio
+                    Button(
+                        onClick = { onAspectRatio(ratio) },
+                        colors = ButtonDefaults.buttonColors(
+                            containerColor = if (selected) Color(0xFF6366F1) else Color(0xFF1E293B)
+                        )
+                    ) {
+                        Text(ratio, color = Color.White, fontSize = 13.sp)
+                    }
+                }
+            }
+
+            Spacer(Modifier.height(16.dp))
+            Button(
+                onClick = onClose,
+                modifier = Modifier.fillMaxWidth(),
+                colors = ButtonDefaults.buttonColors(containerColor = Color(0xFF6366F1))
+            ) {
+                Text("Done", color = Color.White, fontWeight = FontWeight.SemiBold)
+            }
+            Spacer(Modifier.height(16.dp))
+        }
     }
 }
-
-private fun androidx.compose.foundation.layout.Spacer(
-    modifier: androidx.compose.ui.Modifier
-) = androidx.compose.foundation.Spacer(modifier = modifier)

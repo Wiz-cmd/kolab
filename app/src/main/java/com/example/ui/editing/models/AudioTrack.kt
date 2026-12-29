@@ -31,7 +31,7 @@ val TRENDING_TRACKS = listOf(
         artist = "Kabza De Small Type",
         durationMs = 218000,
         previewUrl = "https://preview.kolab.co.za/amapiano1.mp3",
-        thumbnailColor = 0xFFF59E0B,
+        thumbnailColor = 0xFFF59E0B.toInt(),
         isTrending = true,
         genre = "Amapiano"
     ),
@@ -41,7 +41,7 @@ val TRENDING_TRACKS = listOf(
         artist = "Burna Boy Type",
         durationMs = 194000,
         previewUrl = "https://preview.kolab.co.za/afrobeat2.mp3",
-        thumbnailColor = 0xFFEF4444,
+        thumbnailColor = 0xFFEF4444.toInt(),
         isTrending = true,
         genre = "Afrobeat"
     ),
@@ -51,7 +51,7 @@ val TRENDING_TRACKS = listOf(
         artist = "DJ Tira Type",
         durationMs = 176000,
         previewUrl = "https://preview.kolab.co.za/gqom3.mp3",
-        thumbnailColor = 0xFF10B981,
+        thumbnailColor = 0xFF10B981.toInt(),
         isTrending = false,
         genre = "Gqom"
     ),
@@ -61,7 +61,7 @@ val TRENDING_TRACKS = listOf(
         artist = "Black Coffee Deep",
         durationMs = 245000,
         previewUrl = "https://preview.kolab.co.za/house4.mp3",
-        thumbnailColor = 0xFF6366F1,
+        thumbnailColor = 0xFF6366F1.toInt(),
         isTrending = true,
         genre = "Deep House"
     ),
@@ -71,7 +71,7 @@ val TRENDING_TRACKS = listOf(
         artist = "Chill Hop SA",
         durationMs = 150000,
         previewUrl = "https://preview.kolab.co.za/lofi5.mp3",
-        thumbnailColor = 0xFF94A3B8,
+        thumbnailColor = 0xFF94A3B8.toInt(),
         isTrending = false,
         genre = "Lo-Fi"
     ),
@@ -81,7 +81,7 @@ val TRENDING_TRACKS = listOf(
         artist = "Arthur Mafokate Throwback",
         durationMs = 280000,
         previewUrl = "https://preview.kolab.co.za/kwaito6.mp3",
-        thumbnailColor = 0xFFEC4899,
+        thumbnailColor = 0xFFEC4899.toInt(),
         isTrending = false,
         genre = "Kwaito"
     ),
@@ -91,7 +91,7 @@ val TRENDING_TRACKS = listOf(
         artist = "Producer Type Beat",
         durationMs = 165000,
         previewUrl = "https://preview.kolab.co.za/logdrum7.mp3",
-        thumbnailColor = 0xFFF97316,
+        thumbnailColor = 0xFFF97316.toInt(),
         isTrending = true,
         genre = "Amapiano"
     ),
@@ -101,7 +101,7 @@ val TRENDING_TRACKS = listOf(
         artist = "Cape Soul",
         durationMs = 320000,
         previewUrl = "https://preview.kolab.co.za/soulful8.mp3",
-        thumbnailColor = 0xFFC084FC,
+        thumbnailColor = 0xFFC084FC.toInt(),
         isTrending = false,
         genre = "House"
     )
