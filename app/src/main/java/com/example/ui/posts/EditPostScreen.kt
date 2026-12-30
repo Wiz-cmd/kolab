@@ -1,4 +1,5 @@
 package com.example.ui.posts
+import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.text.TextStyle
@@ -43,6 +44,7 @@ import com.example.ui.theme.PureWhite
 import com.example.ui.theme.TextMuted
 import com.example.ui.theme.TextSecondary
 
+@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun EditPostScreen(
     viewModel: KolabViewModel,

@@ -1,4 +1,5 @@
 package com.example.ui.wallet
+import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.Composable
@@ -50,6 +51,7 @@ import com.example.ui.theme.PureWhite
 import com.example.ui.theme.TextMuted
 import com.example.ui.theme.TextSecondary
 
+@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun WalletScreen(
     viewModel: KolabViewModel,
@@ -155,7 +157,7 @@ fun WalletScreen(
                     fontWeight = FontWeight.Bold,
                     color = PureWhite
                 ),
-                modifier = Modifier.padding(horizontal = 20.dp, bottom = 12.dp)
+                modifier = Modifier.padding(start = 20.dp, end = 20.dp, bottom = 12.dp)
             )
 
             // Placeholder transaction list - in production this would come from backend

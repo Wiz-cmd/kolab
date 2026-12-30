@@ -14,7 +14,7 @@ data class AudioTrack(
     val durationMs: Long,
     val previewUrl: String,
     val fullUrl: String? = null,
-    val thumbnailColor: Int = 0xFF6366F1,
+    val thumbnailColor: Int = 0xFF6366F1.toInt(),
     val isTrending: Boolean = false,
     val genre: String = "Pop"
 )

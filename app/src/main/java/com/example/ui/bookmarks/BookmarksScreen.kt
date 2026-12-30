@@ -1,4 +1,5 @@
 package com.example.ui.bookmarks
+import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.LaunchedEffect
@@ -54,6 +55,7 @@ import com.example.ui.theme.TextSecondary
 import com.example.data.local.CachedBookmark
 import com.example.data.local.CachedPost
 
+@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun BookmarksScreen(viewModel: KolabViewModel) {
     val context = LocalContext.current
@@ -178,7 +180,7 @@ private fun BookmarkRow(
                 ),
                 maxLines = 1
             )
-            Spacer(modifier = androidx.compose.foundation.layout.height(4.dp))
+            Spacer(modifier = Modifier.height(4.dp))
             Text(
                 text = "Bookmarked post • Tap to view",
                 style = TextStyle(
