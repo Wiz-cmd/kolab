@@ -151,18 +151,19 @@ private fun BookmarkRow(
             .clickable { onPostClicked() },
         verticalAlignment = Alignment.CenterVertically
     ) {
-        // Placeholder thumbnail
+        val post = com.example.data.DemoData.feedPosts.firstOrNull { it.id == bookmark.postId }
         Box(
             modifier = Modifier
                 .size(56.dp)
                 .clip(RoundedCornerShape(8.dp))
                 .background(Color(0xFF1E293B))
         ) {
-            Icon(
-                imageVector = Icons.Filled.Bookmark,
-                contentDescription = "Bookmark",
-                modifier = Modifier.align(Alignment.Center),
-                tint = Accent
+            coil.compose.SubcomposeAsyncImage(
+                model = post?.imageUrl ?: com.example.data.DemoData.photo(0),
+                contentDescription = "Bookmarked Frame",
+                contentScale = androidx.compose.ui.layout.ContentScale.Crop,
+                modifier = Modifier.fillMaxSize(),
+                loading = { androidx.compose.material3.CircularProgressIndicator(modifier = Modifier.size(20.dp)) }
             )
         }
 
@@ -172,7 +173,7 @@ private fun BookmarkRow(
             modifier = Modifier.weight(1f)
         ) {
             Text(
-                text = "Saved post",
+                text = post?.author ?: "Saved post",
                 style = TextStyle(
                     fontSize = 14.sp,
                     fontWeight = FontWeight.Medium,
@@ -182,7 +183,7 @@ private fun BookmarkRow(
             )
             Spacer(modifier = Modifier.height(4.dp))
             Text(
-                text = "Bookmarked post • Tap to view",
+                text = post?.description ?: "Bookmarked Frame - tap to view",
                 style = TextStyle(
                     fontSize = 12.sp,
                     color = TextMuted

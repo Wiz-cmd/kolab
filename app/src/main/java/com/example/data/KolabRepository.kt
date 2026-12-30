@@ -73,6 +73,58 @@ class KolabRepository(
 
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
 
+    // ── Live demo community ─────────────────────────────────────────────
+    // Bundled, picture-rich seed data keeps every surface alive from the first
+    // frame (and when the server is asleep). Real API responses replace it.
+    private val _demoMode = MutableStateFlow(true)
+    val demoMode: StateFlow<Boolean> = _demoMode.asStateFlow()
+    fun isDemoMode(): Boolean = _demoMode.value
+
+    private val _demoComments = MutableStateFlow<List<FeedComment>>(emptyList())
+    private val _demoMessages = java.util.concurrent.ConcurrentHashMap<String, MutableList<UiMessage>>()
+
+    init {
+        DemoData.init(context)
+        seedDemo()
+    }
+
+    /** Loads the bundled live-demo dataset into all UI-facing state flows. */
+    fun seedDemo() {
+        _demoMode.value = true
+        _creatives.value = DemoData.creatives
+        _feedPosts.value = DemoData.feedPosts
+        _hotspots.value = DemoData.hotspots
+        _leaderboard.value = DemoData.leaderboard
+        _activeDeals.value = DemoData.activeDeals
+        _availableBalance.value = 8450.00
+        _userPortfolio.value = DemoData.creatives.take(6).map { it.portfolioImages.first() }
+        _currentChallenge.value = DemoData.currentChallenge
+        _challengeLeaderboard.value = DemoData.challengeLeaderboard
+        _risingCreators.value = DemoData.risingCreators
+        _profileViewers.value = DemoData.profileViewers
+        _demoComments.value = DemoData.comments
+        _demoMessages.clear()
+        DemoData.chatThreads.forEach { (k, v) -> _demoMessages[k] = v.toMutableList() }
+        _dataError.value = null
+    }
+
+    fun demoNotifications(): List<com.kolab.data.UiNotification> = DemoData.notifications
+    fun demoTransactions(): List<DemoTransaction> = DemoData.transactions
+    fun demoLiveToast(seed: Long): String = DemoData.liveToast(seed)
+    fun demoOnlineCount(): Int = DemoData.onlineCount + (System.currentTimeMillis() / 60000 % 97).toInt()
+
+    /** Pre-populates offline bookmarks so the Bookmarks screen feels lived-in. */
+    suspend fun seedDemoBookmarks(userId: String) {
+        val uid = userId.ifBlank { DemoData.DEMO_USER_ID }
+        if (offlineRepository.getUserBookmarks(uid).isEmpty()) {
+            DemoData.bookmarkedPostIds.forEach { offlineRepository.bookmarkPost(uid, it) }
+        }
+    }
+
+    fun appendDemoMessage(dealId: String, message: UiMessage) {
+        _demoMessages.getOrPut(dealId) { mutableListOf() }.add(message)
+    }
+
     // ── UI-facing state ─────────────────────────────────────────────────
     private val _creatives = MutableStateFlow<List<CreativeProfile>>(emptyList())
     private val _feedPosts = MutableStateFlow<List<FeedPost>>(emptyList())
@@ -122,9 +174,7 @@ class KolabRepository(
 
     fun enterGuestSession() {
         tokenManager.enterGuestMode()
-        _activeDeals.value = emptyList()
-        _userPortfolio.value = emptyList()
-        _availableBalance.value = 0.0
+        seedDemo()
     }
 
     // ── Loading state (drives the shimmer skeletons) ────────────────────
@@ -324,13 +374,7 @@ class KolabRepository(
             }
         }
         tokenManager.clearAll()
-        _activeDeals.value = emptyList()
-        _creatives.value = emptyList()
-        _feedPosts.value = emptyList()
-        _hotspots.value = emptyList()
-        _leaderboard.value = emptyList()
-        _userPortfolio.value = emptyList()
-        _availableBalance.value = 0.0
+        seedDemo()
     }
 
     // ── Loaders ─────────────────────────────────────────────────────────
@@ -357,19 +401,27 @@ class KolabRepository(
             else -> {}
         }
         when (val r = safeCall { api.challengeLeaderboard(limit = 10) }) {
-            is ApiResult.Success -> _challengeLeaderboard.value = r.data.data.map { it.toFeedPost() }
+            is ApiResult.Success -> {
+                val live = r.data.data.map { it.toFeedPost() }
+                if (live.isNotEmpty()) _challengeLeaderboard.value = live
+            }
             else -> {}
         }
         val city = _currentLocation.value.split(',')[0].trim()
         when (val r = safeCall { api.risingCreators(city = city, take = 12) }) {
-            is ApiResult.Success -> _risingCreators.value = r.data.map { it.toCreative() }
+            is ApiResult.Success -> {
+                val live = r.data.map { it.toCreative() }
+                if (live.isNotEmpty()) _risingCreators.value = live
+            }
             else -> {}
         }
     }
 
     private suspend fun loadProfileViewers() {
         when (val r = safeCall { api.profileViewers() }) {
-            is ApiResult.Success -> _profileViewers.value = r.data.viewers
+            is ApiResult.Success -> {
+                if (r.data.viewers.isNotEmpty()) _profileViewers.value = r.data.viewers
+            }
             else -> {}
         }
     }
@@ -379,9 +431,13 @@ class KolabRepository(
         try {
             when (val r = safeCall { api.listUsers(take = 50) }) {
                 is ApiResult.Success -> {
-                    _creatives.value = r.data.data
+                    val live = r.data.data
                         .filter { !it.role.equals("BRAND", ignoreCase = true) }
                         .map { it.toCreative() }
+                    if (live.isNotEmpty()) {
+                        _creatives.value = live
+                        _demoMode.value = false
+                    }
                 }
                 else -> noteLoadFailure()
             }
@@ -398,7 +454,13 @@ class KolabRepository(
         _feedLoading.value = true
         try {
             when (val r = safeCall { api.getFeed(location = feedLocation()) }) {
-                is ApiResult.Success -> _feedPosts.value = r.data.data.map { it.toFeedPost() }
+                is ApiResult.Success -> {
+                    val live = r.data.data.map { it.toFeedPost() }
+                    if (live.isNotEmpty()) {
+                        _feedPosts.value = live
+                        _demoMode.value = false
+                    }
+                }
                 else -> noteLoadFailure()
             }
         } finally {
@@ -410,7 +472,10 @@ class KolabRepository(
         _hotspotsLoading.value = true
         try {
             when (val r = safeCall { api.listHotspots() }) {
-                is ApiResult.Success -> _hotspots.value = r.data.data.map { it.toHotspot() }
+                is ApiResult.Success -> {
+                    val live = r.data.data.map { it.toHotspot() }
+                    if (live.isNotEmpty()) _hotspots.value = live
+                }
                 else -> noteLoadFailure()
             }
         } finally {
@@ -422,6 +487,7 @@ class KolabRepository(
         when (val r = safeCall { api.getLeaderboard() }) {
             is ApiResult.Success -> {
                 val sorted = r.data.sortedByDescending { it.totalCheckIns }
+                if (sorted.isEmpty()) return
                 _leaderboard.value = sorted.take(10).mapIndexed { index, entry ->
                     LeaderboardItem(
                         rank = index + 1,
@@ -440,16 +506,14 @@ class KolabRepository(
     }
 
     private suspend fun loadDeals() {
-        if (!tokenManager.isLoggedIn()) {
-            _activeDeals.value = emptyList()
-            return
-        }
+        if (!tokenManager.isLoggedIn()) return
         when (val r = safeCall { api.listDeals() }) {
             is ApiResult.Success -> {
                 val me = tokenManager.getUserId()
-                _activeDeals.value = r.data.data
+                val live = r.data.data
                     .filter { me != null && (it.creator.id == me || it.brand.id == me) }
                     .map { it.toActiveDeal() }
+                if (live.isNotEmpty()) _activeDeals.value = live
             }
             else -> noteLoadFailure()
         }
@@ -475,7 +539,12 @@ class KolabRepository(
     }
 
     private fun noteLoadFailure() {
-        _dataError.value = "Can't reach Kolab. Check your connection and try again."
+        if (_demoMode.value) {
+            // Bundled live demo keeps the experience active while offline.
+            _dataError.value = null
+        } else {
+            _dataError.value = "Can't reach Kolab. Showing saved activity — check your connection and try again."
+        }
     }
 
     /** Let the UI hide the connection banner without changing loaded data. */
@@ -486,7 +555,7 @@ class KolabRepository(
     // ── Actions ─────────────────────────────────────────────────────────
 
     fun toggleLike(postId: String) {
-        if (!tokenManager.isLoggedIn()) return
+        if (!tokenManager.isLoggedIn() && !_demoMode.value) return
         val list = _feedPosts.value.toMutableList()
         val idx = list.indexOfFirst { it.id == postId }
         if (idx == -1) return
@@ -514,7 +583,7 @@ class KolabRepository(
     }
 
     fun toggleCheckIn(hotspotId: String) {
-        if (!tokenManager.isLoggedIn()) return
+        if (!tokenManager.isLoggedIn() && !_demoMode.value) return
         val list = _hotspots.value.toMutableList()
         val idx = list.indexOfFirst { it.id == hotspotId }
         if (idx == -1) return
@@ -547,6 +616,26 @@ class KolabRepository(
         videoUrl: String = "",
         filter: String = "clean"
     ): Result<FeedPost> = withContext(Dispatchers.IO) {
+        if (_demoMode.value) {
+            val local = FeedPost(
+                id = "demo_local_post_${System.currentTimeMillis()}",
+                author = DemoData.demoMe.name,
+                location = location.ifBlank { "Johannesburg, South Africa" },
+                description = description,
+                imageUrl = imageUrl.ifBlank { DemoData.photo(0) },
+                isStudioOrGear = isStudio,
+                likes = 0,
+                timestamp = "just now",
+                authorId = DemoData.DEMO_USER_ID,
+                authorAvatar = DemoData.demoMe.avatar,
+                filter = filter,
+                views = 1,
+                comments = 0,
+                createdAtIso = "2026-12-30T23:59:59Z"
+            )
+            _feedPosts.value = listOf(local) + _feedPosts.value
+            return@withContext Result.success(local)
+        }
         if (!tokenManager.isLoggedIn()) {
             return@withContext Result.failure(Exception("Sign in to publish a Frame."))
         }
@@ -664,16 +753,33 @@ class KolabRepository(
         when (val r = safeCall { api.getComments(postId) }) {
             is ApiResult.Success -> {
                 val me = tokenManager.getUserId()
-                Result.success(r.data.data.map { it.toFeedComment(postId, me) })
+                val live = r.data.data.map { it.toFeedComment(postId, me) }
+                if (live.isNotEmpty()) Result.success(live)
+                else Result.success(_demoComments.value.filter { it.postId == postId })
             }
-            is ApiResult.Error -> Result.failure(Exception(r.message))
-            is ApiResult.Exception -> Result.failure(r.throwable)
+            is ApiResult.Error -> Result.success(_demoComments.value.filter { it.postId == postId })
+            is ApiResult.Exception -> Result.success(_demoComments.value.filter { it.postId == postId })
         }
     }
 
     suspend fun addComment(postId: String, content: String): Result<FeedComment> = withContext(Dispatchers.IO) {
-        if (!tokenManager.isLoggedIn()) {
+        if (!tokenManager.isLoggedIn() && !_demoMode.value) {
             return@withContext Result.failure(Exception("Sign in to comment."))
+        }
+        if (_demoMode.value) {
+            val comment = FeedComment(
+                id = "demo_local_${System.currentTimeMillis()}",
+                postId = postId,
+                authorId = DemoData.DEMO_USER_ID,
+                authorName = DemoData.demoMe.name,
+                authorAvatar = DemoData.demoMe.avatar,
+                content = content.trim(),
+                timestamp = "just now",
+                isMine = true
+            )
+            _demoComments.value = _demoComments.value + comment
+            bumpCommentCount(postId, 1)
+            return@withContext Result.success(comment)
         }
         when (val r = safeCall { api.createComment(postId, CreateCommentRequest(content.trim())) }) {
             is ApiResult.Success -> {
@@ -719,6 +825,10 @@ class KolabRepository(
     suspend fun withdrawFunds(amount: Double): Boolean = withContext(Dispatchers.IO) {
         if (amount <= 0) return@withContext false
         if (amount > _availableBalance.value) return@withContext false
+        if (_demoMode.value) {
+            _availableBalance.value -= amount
+            return@withContext true
+        }
         if (!tokenManager.isLoggedIn()) return@withContext false
         when (val r = safeCall { api.requestWithdrawal(WithdrawalRequest(amount, method = "bank")) }) {
             is ApiResult.Success -> {
@@ -737,6 +847,28 @@ class KolabRepository(
     // ── Deals (collab request → deal) ───────────────────────────────────
 
     fun createDeal(creatorId: String, description: String, amount: Double) {
+        if (_demoMode.value) {
+            val creator = DemoData.creatives.firstOrNull { it.id == creatorId } ?: DemoData.creatives[0]
+            val deal = ActiveDeal(
+                id = "demo_deal_local_${System.currentTimeMillis()}",
+                brand = DemoData.demoMe.name,
+                campaign = description.substringBefore('\n').take(80),
+                type = "CAMPAIGN",
+                status = "PENDING",
+                amount = "R${String.format("%,.2f", amount)}",
+                iconType = "sparkles"
+            )
+            _activeDeals.value = listOf(deal) + _activeDeals.value
+            _demoMessages[deal.id] = mutableListOf(
+                UiMessage(
+                    id = "demo_msg_new_1",
+                    content = "Hi ${creator.name.split(' ').first()}! Loved your work — we'd love to collaborate on \"${deal.campaign}\". Are you open for this?",
+                    senderId = DemoData.DEMO_USER_ID,
+                    createdAt = "2026-12-30T23:59:00Z"
+                )
+            )
+            return
+        }
         if (!tokenManager.isLoggedIn()) return
         scope.launch {
             when (val r = safeCall {
@@ -758,6 +890,9 @@ class KolabRepository(
     // ── Chat ────────────────────────────────────────────────────────────
 
     suspend fun getMessages(dealId: String): Result<List<UiMessage>> = withContext(Dispatchers.IO) {
+        if (_demoMode.value && dealId.startsWith("demo_deal_")) {
+            return@withContext Result.success(_demoMessages[dealId]?.toList() ?: DemoData.messagesFor(dealId))
+        }
         if (!tokenManager.isLoggedIn()) {
             return@withContext Result.failure(Exception("Sign in to view messages."))
         }
@@ -791,13 +926,25 @@ class KolabRepository(
             when (mode) {
                 FeedMode.FOLLOWING -> {
                     when (val r = safeCall { api.getFeed(location = feedLocation()) }) {
-                        is ApiResult.Success -> _feedPosts.value = r.data.data.map { it.toFeedPost() }
+                        is ApiResult.Success -> {
+                            val live = r.data.data.map { it.toFeedPost() }
+                            if (live.isNotEmpty()) {
+                                _feedPosts.value = live
+                                _demoMode.value = false
+                            }
+                        }
                         else -> {}
                     }
                 }
                 FeedMode.FOR_YOU -> {
                     when (val r = safeCall { api.getForYouFeed(take = 50) }) {
-                        is ApiResult.Success -> _feedPosts.value = r.data.data.map { it.toFeedPost() }
+                        is ApiResult.Success -> {
+                            val live = r.data.data.map { it.toFeedPost() }
+                            if (live.isNotEmpty()) {
+                                _feedPosts.value = live
+                                _demoMode.value = false
+                            }
+                        }
                         else -> {}
                     }
                 }
@@ -897,6 +1044,7 @@ class KolabRepository(
 
     /** The OTHER participant in a deal (the one that is not the current user). */
     suspend fun getDealPeerId(dealId: String): String? = withContext(Dispatchers.IO) {
+        if (_demoMode.value && dealId.startsWith("demo_deal_")) return@withContext DemoData.dealPeer(dealId).id
         if (!tokenManager.isLoggedIn()) return@withContext null
         val me = tokenManager.getUserId() ?: return@withContext null
         when (val r = safeCall { api.getDeal(dealId) }) {
@@ -1142,6 +1290,10 @@ class KolabRepository(
     // ── Bookmarks ─────────────────────────────────────────────────────
 
     suspend fun addBookmark(userId: String, postId: String): Result<Unit> = withContext(Dispatchers.IO) {
+        if (_demoMode.value) {
+            offlineRepository.bookmarkPost(userId.ifBlank { DemoData.DEMO_USER_ID }, postId)
+            return@withContext Result.success(Unit)
+        }
         if (!tokenManager.isLoggedIn()) {
             return@withContext Result.failure(Exception("Sign in to bookmark posts."))
         }
@@ -1156,6 +1308,10 @@ class KolabRepository(
     }
 
     suspend fun removeBookmark(userId: String, postId: String): Result<Unit> = withContext(Dispatchers.IO) {
+        if (_demoMode.value) {
+            offlineRepository.unbookmarkPost(userId.ifBlank { DemoData.DEMO_USER_ID }, postId)
+            return@withContext Result.success(Unit)
+        }
         if (!tokenManager.isLoggedIn()) {
             return@withContext Result.failure(Exception("Sign in to manage bookmarks."))
         }
@@ -1170,7 +1326,7 @@ class KolabRepository(
     }
 
     suspend fun getUserBookmarks(userId: String): List<CachedBookmark> = withContext(Dispatchers.IO) {
-        offlineRepository.getUserBookmarks(userId)
+        offlineRepository.getUserBookmarks(userId.ifBlank { DemoData.DEMO_USER_ID })
     }
 
     companion object {

@@ -33,6 +33,8 @@ import androidx.compose.material.icons.filled.AccountBalanceWallet
 import androidx.compose.material.icons.filled.ArrowBack
 
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
@@ -160,31 +162,19 @@ fun WalletScreen(
                 modifier = Modifier.padding(start = 20.dp, end = 20.dp, bottom = 12.dp)
             )
 
-            // Placeholder transaction list - in production this would come from backend
-            Column(
-                modifier = Modifier.fillMaxWidth()
+            val tx = viewModel.demoTransactions()
+            LazyColumn(
+                modifier = Modifier.fillMaxSize()
             ) {
-                TransactionRow(
-                    title = "Collab Payment — Summer Shoot",
-                    subtitle = "Brand: Cape Town Apparel",
-                    amount = "+R2,400.00",
-                    amountColor = Color(0xFF22C55E),
-                    status = "Completed"
-                )
-                TransactionRow(
-                    title = "Platform Fee Deduction",
-                    subtitle = "20% service fee",
-                    amount = "-R600.00",
-                    amountColor = Color(0xFFF59E0B),
-                    status = "Completed"
-                )
-                TransactionRow(
-                    title = "Withdrawal to Bank",
-                    subtitle = "Standard Bank • ••• 4242",
-                    amount = "-R1,000.00",
-                    amountColor = Color(0xFFEF4444),
-                    status = "Processing"
-                )
+                items(items = tx, key = { it.title + it.time }) { item ->
+                    TransactionRow(
+                        title = item.title,
+                        subtitle = "${item.subtitle}  •  ${item.time}",
+                        amount = item.amount,
+                        amountColor = Color(item.amountColor),
+                        status = item.status
+                    )
+                }
             }
         }
     }

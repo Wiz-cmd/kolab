@@ -282,7 +282,7 @@ fun LoginScreen(viewModel: KolabViewModel) {
                                 )
                                 Spacer(modifier = Modifier.width(8.dp))
                                 Text(
-                                    text = "Continue as guest",
+                                    text = "Explore live demo",
                                     fontSize = 14.sp,
                                     fontWeight = FontWeight.SemiBold,
                                     color = PureWhite

@@ -523,7 +523,7 @@ fun SignUpScreen(viewModel: KolabViewModel) {
                         color = TextSecondary
                     )
                     Text(
-                        text = "Continue as guest",
+                        text = "Explore live demo",
                         fontSize = 13.sp,
                         fontWeight = FontWeight.Bold,
                         color = PureWhite,

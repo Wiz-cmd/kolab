@@ -71,6 +71,23 @@ class ChatViewModel(
     fun loadChat(dealId: String) {
         _state.update { it.copy(dealId = dealId, messages = emptyList(), isLoading = true) }
 
+        if (repository.isDemoMode()) {
+            _state.update {
+                it.copy(
+                    isConnected = true,
+                    isE2EE = false,
+                    otherUser = com.example.data.DemoData.dealPeer(dealId),
+                    securityNote = "Live demo conversation — messages are saved for this session"
+                )
+            }
+            viewModelScope.launch {
+                repository.getMessages(dealId)
+                    .onSuccess { messages -> _state.update { it.copy(messages = messages, isLoading = false) } }
+                    .onFailure { _state.update { it.copy(isLoading = false) } }
+            }
+            return
+        }
+
         socketManager.connect()
         socketManager.joinDeal(dealId)
 
@@ -110,6 +127,18 @@ class ChatViewModel(
 
         val dealId = _state.value.dealId
         _state.update { it.copy(isSending = true) }
+
+        if (repository.isDemoMode()) {
+            val local = com.kolab.data.UiMessage(
+                id = "demo_local_msg_${System.currentTimeMillis()}",
+                content = content.trim(),
+                senderId = com.example.data.DemoData.DEMO_USER_ID,
+                createdAt = "2026-12-30T23:59:59Z"
+            )
+            repository.appendDemoMessage(dealId, local)
+            _state.update { it.copy(messages = it.messages + local, isSending = false) }
+            return
+        }
 
         val payload = crypto.encrypt(currentPeerPublicKey, content) ?: content
         socketManager.sendMessage(dealId, payload)

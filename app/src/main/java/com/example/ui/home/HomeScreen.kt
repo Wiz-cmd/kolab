@@ -106,7 +106,8 @@ fun HomeScreen(viewModel: KolabViewModel) {
             KolabTopBar(
                 location = currentLocation,
                 onLocationClick = { showLocationPicker = true },
-                onSearchClick = { viewModel.selectTab(NavigationTab.DISCOVER) }
+                onSearchClick = { viewModel.selectTab(NavigationTab.DISCOVER) },
+                onlineCount = if (viewModel.isDemoMode()) viewModel.demoOnlineCount() else null
             )
 
             LazyColumn(

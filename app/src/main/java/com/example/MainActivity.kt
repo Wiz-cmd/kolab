@@ -263,6 +263,16 @@ fun KolabApp(
         }
     }
 
+    // Live community pulse while browsing the bundled demo
+    LaunchedEffect(Unit) {
+        while (viewModel.isDemoMode()) {
+            delay(38_000)
+            if (viewModel.isDemoMode() && notification == null) {
+                viewModel.showNotification(viewModel.demoLiveToast(System.currentTimeMillis() / 38_000))
+            }
+        }
+    }
+
     // Social login deep link (kolab://auth/callback?provider=...&code=...&state=...)
     androidx.compose.runtime.LaunchedEffect(socialCallback) {
         socialCallback?.let { cb ->

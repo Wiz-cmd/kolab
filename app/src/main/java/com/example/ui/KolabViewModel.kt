@@ -8,6 +8,7 @@ import com.example.data.ActiveDeal
 import com.example.data.AppGraph
 import com.example.data.CollabRequest
 import com.example.data.CreativeProfile
+import com.example.data.DemoData
 import com.example.data.FeedComment
 import com.example.data.FeedMode
 import com.example.data.FeedPost
@@ -261,9 +262,9 @@ class KolabViewModel(
     private fun restoreSession() {
         if (repository.isGuestMode() && !repository.isLoggedIn()) {
             _isGuestMode.value = true
-            _currentUserName.value = "Guest"
-            _currentUserEmail.value = ""
-            _currentUser.value = null
+            _currentUserName.value = DemoData.demoMe.name
+            _currentUserEmail.value = DemoData.demoMe.email
+            _currentUser.value = DemoData.demoMe
             _authStep.value = AuthStep.AUTHENTICATED
             loadHomeData()
             return
@@ -318,13 +319,13 @@ class KolabViewModel(
         if (_isLoggingIn.value) return
         repository.enterGuestSession()
         _isGuestMode.value = true
-        _currentUserName.value = "Guest"
-        _currentUserEmail.value = ""
-        _currentUser.value = null
+        _currentUserName.value = DemoData.demoMe.name
+        _currentUserEmail.value = DemoData.demoMe.email
+        _currentUser.value = DemoData.demoMe
         _authStep.value = AuthStep.AUTHENTICATED
         _currentTab.value = NavigationTab.HOME
         loadHomeData()
-        showNotification("Browsing as guest. Sign in when you're ready to book or collaborate.")
+        showNotification("Welcome to live Kolab demo — 18,420 creators and 1.2M Frames to explore.")
     }
 
     /** Opens the Terms of Service URL (to be wired to a browser intent in the Activity). */
@@ -1034,13 +1035,20 @@ class KolabViewModel(
 
     fun loadBookmarks(userId: String) {
         viewModelScope.launch {
-            val cached = repository.getUserBookmarks(userId)
-            _bookmarks.value = cached
+            val uid = userId.ifBlank { DemoData.DEMO_USER_ID }
+            if (repository.isDemoMode()) repository.seedDemoBookmarks(uid)
+            _bookmarks.value = repository.getUserBookmarks(uid)
         }
     }
 
+    fun isDemoMode(): Boolean = repository.isDemoMode()
+    fun demoNotifications() = repository.demoNotifications()
+    fun demoTransactions() = repository.demoTransactions()
+    fun demoOnlineCount(): Int = repository.demoOnlineCount()
+    fun demoLiveToast(seed: Long): String = repository.demoLiveToast(seed)
+
     fun toggleBookmark(userId: String, postId: String, currentlyBookmarked: Boolean) {
-        if (!requireAccount("bookmark posts")) return
+        if (!repository.isDemoMode() && !requireAccount("bookmark posts")) return
         viewModelScope.launch {
             val result = if (currentlyBookmarked) {
                 repository.removeBookmark(userId, postId)

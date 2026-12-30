@@ -127,7 +127,7 @@ fun ProfileScreen(
         }
     }
 
-    if (isGuest) {
+    if (isGuest && !viewModel.isDemoMode()) {
         GuestProfileScreen(viewModel)
         return
     }
